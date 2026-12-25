@@ -13,6 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="alerts.css">
+<link rel="stylesheet" href="today.css">
 </head>
 <body>
 <h1 class="sr"></h1>
@@ -42,7 +43,8 @@
 </main>
 <div id="pickbar" hidden><p id="pickname"></p><button class="go" data-pickok>여기로 정하기</button><button class="go alt" data-pickno>취소</button></div>
 <nav id="tabs" aria-label="화면">
-  <a href="#find"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M6 6q5 6 0 12M18 6q-5 6 0 12"/></svg>빈자리</a>
+  <a href="#today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M6 6q5 6 0 12M18 6q-5 6 0 12"/></svg>추천</a>
+  <a href="#find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.500 16.500 21 21"/></svg>빈자리</a>
   <a href="#map-view"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>지도</a>
   <a href="#schedule"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>오픈 일정</a>
   <a href="#my"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500"/></svg>내 테니스</a>
@@ -55,6 +57,7 @@
 <script src="geo.js"></script>
 <script src="when.js"></script>
 <script src="sky.js"></script>
+<script src="pick.js"></script>
 <script src="map.js"></script>
 <script src="alerts.js"></script>
 <script src="app.js"></script>
