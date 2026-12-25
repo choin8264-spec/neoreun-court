@@ -155,7 +155,7 @@ function quickItems(k) {
   const by = k === "soon" ? (a, b) => start(a).localeCompare(start(b)) || km(a.c) - km(b.c) : (a, b) => km(a.c) - km(b.c) || start(a).localeCompare(start(b)), cnt = {};
   return { total: m.size, rows: [...m.values()].sort(by).filter(i => (cnt[i.c.id] = (cnt[i.c.id] || 0) + 1) <= 2) };
 }
-const dayWord = d => d === today() ? "오늘" : d === nextDays(2)[1] ? "내일" : `${WD[parseDay(d).getDay()]} ${+d.slice(8)}일`;
+const dayWord = d => `${d === today() ? "오늘 " : d === nextDays(2)[1] ? "내일 " : ""}${+d.slice(5, 7)}/${+d.slice(8)}(${WD[parseDay(d).getDay()]})`;
 let quickAll = false;
 function drawQuick() {
   const box = $("#quick"); if ($("#q").value || ["private", "lesson"].includes(f.kind) || !Object.values(live).some(L => L.covers)) { box.innerHTML = ""; return; }
