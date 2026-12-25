@@ -18,6 +18,15 @@
 
 시험: `npm run test:firebase` (Java 21 이상 필요)
 
+## 같이 치기
+빈자리를 네 개까지 골라 링크로 보내면 친구들이 가입 없이 되는 시간을 누릅니다. 앱과 따로 도는 `play.html` 한 화면입니다.
+
+- `public/play.js`, `play.css` 만들기, 답하기, 정하기. `public/play-core.js`는 후보의 모양과 "그사이 찼는지" 판단입니다. 빈자리는 앱과 같은 `live.json`에서 읽습니다.
+- 다른 화면에서 이을 때: `play.html?s=bc-112|2026-12-26|12:00,…`(후보를 고른 채로), `play.html?c=bc-112&d=2026-12-26`(그 코트와 날짜부터)
+- 약속 하나가 Firestore의 `plays` 문서 하나입니다. 문서 이름(128비트 무작위)이 곧 링크이고 목록은 볼 수 없습니다. 답마다 자물쇠가 있어 쓴 브라우저에서만 고칠 수 있고, 만든 사람만 시간을 정합니다. 규칙은 `firebase/firestore.rules`에 있습니다.
+- 마지막 후보 날짜의 다음 날까지만 보이고, `src/plays.mjs`가 하루에 한 번 지웁니다.
+- `account/site.config.json`의 `play.from` 날짜부터 열립니다. 지우면 꺼집니다. 처리방침의 "시행 7일 전 안내"에 맞춘 날짜입니다.
+
 ## 로그인, 후기와 사진
 `account/`에 따로 있고, `account/site.config.json`에 운영자·연락처·시행일과 Firebase 값이 모두 있을 때만 `src/pages.mjs`가 묶어서 켭니다. 값이 비어 있으면 앱은 후기 없이 지금처럼 동작합니다. Firebase 값(`apiKey` 등)은 공개돼도 되는 값이고, 서비스 계정 키는 여기에 넣으면 안 됩니다.
 

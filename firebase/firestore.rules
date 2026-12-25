@@ -27,6 +27,43 @@ service cloud.firestore {
       allow create, update: if id.matches('^[A-Za-z0-9_-]{43}$') && valid(request.resource.data);
       allow delete: if id.matches('^[A-Za-z0-9_-]{43}$');
     }
+    // 같이 치기 약속(public/play.js). 문서 이름은 링크를 받은 사람만 아는 긴 무작위 글자이고 목록은 볼 수 없다.
+    // 답마다 자물쇠(lock)가 있어, 바꾸려면 그 열쇠(key)를 보이고 새 자물쇠로 갈아야 한다. h는 만든 사람이다
+    match /plays/{id} {
+      function answer(p, n, size) {
+        return p.keys().hasOnly(['nick', 'yes', 'n', 'lock']) && p.keys().hasAll(['nick', 'yes', 'n', 'lock'])
+          && p.nick is string && p.nick.matches('^[가-힣ㄱ-ㅎㅏ-ㅣA-Za-z0-9 ._-]{1,10}$')
+          && p.yes is string && p.yes.matches('^[01]{1,4}$') && p.yes.size() == size
+          && p.n == n && p.lock is string && p.lock.matches('^[0-9a-f]{64}$');
+      }
+      function open() { return request.time < resource.data.end; }
+      function unlocked(was, now) { return now.by in was.people && now.key.size() == 64 && hashing.sha256(now.key).toHexString().lower() == was.people[now.by].lock; }
+      function renewed(was, now, size) { return answer(now.people[now.by], was.people[now.by].n + 1, size) && now.people[now.by].lock != was.people[now.by].lock; }
+      function change(was, now) {
+        let size = was.slots.split(',').size(); let who = now.people.diff(was.people);
+        return now.by is string && now.key is string && (
+          // 새로 답하기
+          (!(now.by in was.people) && now.by.matches('^a[0-9a-f]{10}$') && now.key == '' && now.people.size() <= 20
+            && changed().hasOnly(['people', 'by', 'key']) && who.affectedKeys().hasOnly([now.by]) && answer(now.people[now.by], 0, size))
+          // 내 답 고치기, 지우기
+          || (now.by != 'h' && unlocked(was, now) && changed().hasOnly(['people', 'by', 'key']) && who.affectedKeys().hasOnly([now.by])
+            && (!(now.by in now.people) || renewed(was, now, size)))
+          // 만든 사람: 시간 정하기, 다른 사람의 답 지우기. 남의 답을 고칠 수는 없다
+          || (now.by == 'h' && unlocked(was, now) && changed().hasOnly(['people', 'by', 'key', 'pick']) && now.pick is int && now.pick >= -1 && now.pick < size
+            && who.addedKeys().size() == 0 && who.changedKeys().hasOnly(['h']) && 'h' in now.people && renewed(was, now, size))
+          // 만든 사람: 모두 비우기
+          || (now.by == 'h' && unlocked(was, now) && changed().hasOnly(['people', 'by', 'key']) && now.people.size() == 0)
+        );
+      }
+      allow get: if resource == null || open();
+      allow create: if id.matches('^[A-Za-z0-9_-]{22}$') && request.resource.data.keys().hasOnly(['slots', 'end', 'pick', 'by', 'key', 'people']) && request.resource.data.keys().hasAll(['slots', 'end', 'pick', 'by', 'key', 'people'])
+        && request.resource.data.slots is string && request.resource.data.slots.matches('^[a-z0-9-]{1,40}[|]20[0-9]{2}-[0-9]{2}-[0-9]{2}[|][0-9]{2}:[0-9]{2}[|]([0-9]{2}:[0-9]{2})?(,[a-z0-9-]{1,40}[|]20[0-9]{2}-[0-9]{2}-[0-9]{2}[|][0-9]{2}:[0-9]{2}[|]([0-9]{2}:[0-9]{2})?){0,3}$')
+        && request.resource.data.end is timestamp && request.resource.data.end > request.time && request.resource.data.end < request.time + duration.value(70, 'd')
+        && request.resource.data.pick == -1 && request.resource.data.by == 'h' && request.resource.data.key == ''
+        && request.resource.data.people.keys().hasOnly(['h']) && answer(request.resource.data.people.h, 0, request.resource.data.slots.split(',').size());
+      allow update: if open() && change(resource.data, request.resource.data);
+      allow delete: if resource.data.people.size() == 0;
+    }
     // 회원 정보: 본인만. 닉네임과 아이디 찾기 자료가 함께 맞아야 저장된다
     match /users/{uid} {
       function valid(d) {

@@ -9,6 +9,7 @@ import { opened, feedOf } from "./diff.mjs"; // public/when.js(WHEN)도 함께 �
 import { weather } from "./weather.mjs";
 import { requests } from "./requests.mjs";
 import { alarm, forget, note, vapidKeys } from "./alarm.mjs";
+import { tidyPlays } from "./plays.mjs";
 import { account, connect, inSeoul, release } from "./firebase.mjs";
 
 const HOUR = 36e5;
@@ -68,7 +69,7 @@ if (process.argv[1]?.endsWith("tick.mjs")) {
     if (guard !== mark) { phone = null; await inSeoul(db); await release(db, law); guard = mark; console.log("보안 규칙을 올렸습니다."); }
     const keys = await vapidKeys(db); phone = { project: db.project, key: keys.pub };
     if (!quiet(now)) { const r = await alarm(db, news, { keys, now, sub: `https://github.com/${process.env.GITHUB_REPOSITORY || "choin8264-spec/neoreun-court"}` }); console.log(`앱 알림 ${r.people}명에게 ${r.sent}개`); if (r.failed) console.log(`::warning::앱 알림 ${r.failed}개를 보내지 못했습니다.`); }
-    if (tidied !== now.toISOString().slice(0, 10)) { await forget(db, now); tidied = now.toISOString().slice(0, 10); }
+    if (tidied !== now.toISOString().slice(0, 10)) { await forget(db, now); await tidyPlays(db, now); tidied = now.toISOString().slice(0, 10); }
   } catch (e) { console.log("::warning::앱 알림을 보내지 못함: " + e.message); } else phone = null;
   await mkdir(dir, { recursive: true });
   await writeFile(file, JSON.stringify({ at: now.toISOString(), live, weather: sky, asked, push: phone, tidied, guard, feed: feedOf({ items: old.feed || [] }, news, now.toISOString()).items }));

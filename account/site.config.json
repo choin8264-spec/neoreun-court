@@ -2,7 +2,8 @@
   "operator": "너른코트 운영팀",
   "contact": "neoreuncourt@gmail.com",
   "effective": "2026-12-25",
-  "policyVersion": "1.0",
+  "policyVersion": "1.1",
+  "play": { "from": "2027-01-02" },
   "nameRequired": false,
   "firebase": {
     "apiKey": "AIzaSyBh7l7ARPyiedzz5TZBBfMhq54rPUSD9VQ",
