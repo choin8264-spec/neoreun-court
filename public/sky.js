@@ -37,7 +37,12 @@ function day(wx, p, d, from = H0) {
   const good = run(2), best = good || run(1), src = best || hs, cnt = {};
   for (const o of src) if (o.why) cnt[o.why] = (cnt[o.why] || 0) + 1;
   const mid = src[Math.floor(src.length / 2)];
-  return { hs, lv: good ? "good" : best ? "ok" : "bad", a: best?.[0].h, b: best && best.at(-1).h + 1, all: best?.length === hs.length, why: Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x])[0] || "", lo: Math.min(...hs.map(o => o.t)), hi: Math.max(...hs.map(o => o.t)), r: Math.max(...hs.map(o => o.r)), w: Math.max(...hs.map(o => o.w)), icon: mid.icon };
+  return { hs, lv: good ? "good" : best ? "ok" : "bad", a: best?.[0].h, b: best && best.at(-1).h + 1, all: best?.length === hs.length, why: Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x])[0] || "", lo: Math.min(...hs.map(o => o.t)), hi: Math.max(...hs.map(o => o.t)), r: Math.max(...hs.map(o => o.r)), w: Math.max(...hs.map(o => o.w)), icon: mid.icon, sign: signOf(hs) };
+}
+// 날짜 칸에 쓰는 하루 기호: 비나 눈이 2시간 이상이면 그것, 강풍이 4시간 이상이면 바람, 아니면 하늘 상태
+function signOf(hs) {
+  const n = k => hs.filter(o => o.icon === k).length, wet = Math.min(2, hs.length); if (n("snow") >= wet) return "snow"; if (n("rain") >= wet) return "rain"; if (n("wind") >= Math.min(4, hs.length)) return "wind";
+  const c = hs.map(o => Math.min(o.c, 3)).sort((a, b) => a - b)[Math.floor(hs.length / 2)]; return c >= 3 ? "cloud" : c === 2 ? "part" : "sun";
 }
 const title = (x, word) => x.lv === "bad" ? `${word}, 실내가 좋아요` : `${word} ${x.all ? "종일" : `${x.a}~${x.b}시`}, ${x.lv === "good" ? "치기 좋아요" : SAY[x.why] || "칠 만해요"}`;
 globalThis.SKY = { fresh, hour, judge, span, day, title };

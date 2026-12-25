@@ -52,6 +52,19 @@ test("날씨 받기: 모든 코트 근처에 지점이 있고, 이상한 응답�
   assert.equal(w.pts[keys[0]].t.length, DAYS * HOURS); await assert.rejects(weather(now, async () => '{"error":true}')); assert.throws(() => pack([body()], keys, now));
 });
 test("화면 문구의 글자가 제목 글꼴에 모두 있다 (없으면 tools/make-font.py 실행)", async () => {
-  const has = new Set(await readFile("tools/font-chars.txt", "utf8")); let text = ""; for (const f of ["app.js", "sky.js", "index.html"]) text += await readFile("public/" + f, "utf8");
+  const has = new Set(await readFile("tools/font-chars.txt", "utf8")); let text = ""; for (const f of ["app.js", "sky.js", "index.html", "courts.js"]) text += await readFile("public/" + f, "utf8");
   assert.deepEqual([...new Set(text.match(/[가-힣]/g))].filter(c => !has.has(c)), []);
+});
+
+test("날짜 칸의 날씨 기호", () => {
+  const hrs = (d, a, b, o) => Object.fromEntries(Array.from({ length: b - a }, (_, i) => [`${d}-${a + i}`, o])), w = W({ ...hrs(1, 9, 12, { p: 1, c: 61, r: 80 }), ...hrs(2, 9, 12, { p: 1, c: 73 }), ...hrs(3, 6, 22, { c: 3 }), ...hrs(4, 9, 14, { w: 10 }) });
+  assert.deepEqual([25, 26, 27, 28, 29].map(d => SKY.day(w, P, "2026-12-" + d).sign), ["sun", "rain", "snow", "cloud", "wind"]);
+});
+test("코트 요청을 이슈로 옮긴다: 겹치는 것, 꾸밈 글자, 많은 양", async () => {
+  const { requests, TOPIC } = await import("../src/requests.mjs"); assert.ok((await readFile("public/app.js", "utf8")).includes(`const REQUESTS = "${TOPIC}"`));
+  const msg = (id, name, message = "안양") => JSON.stringify({ id, event: "message", title: "코트 요청: " + name, message }), sent = []; let asked = "";
+  const call = lines => async (u, o) => u.includes("ntfy.sh") ? (asked = u, { ok: true, text: async () => lines.join("\n") }) : o.method ? (sent.push(JSON.parse(o.body)), { ok: true }) : { ok: true, json: async () => [{ title: "코트 요청: 이미 있음" }] };
+  const r = await requests({ since: "abcdef123456", token: "t", repo: "a/b", call: call(["{깨진 줄", JSON.stringify({ id: "x", event: "message", title: "광고" }), msg("id0001", "이미 있음"), msg("id0002", "@someone <b>새물</b> `공원`", "안양\n```\n@all"), msg("id0003", "원시")]) });
+  assert.deepEqual(r, { since: "id0003", made: 2 }); assert.match(asked, /since=abcdef123456$/); assert.equal(sent[0].title, "코트 요청: someone b 새물 /b 공원"); assert.ok(!/@|```\n.*```\n.*```/s.test(sent[0].body));
+  const many = await requests({ token: "t", repo: "a/b", call: call(Array.from({ length: 9 }, (_, i) => msg("many0" + i, "코트" + i))) }); assert.deepEqual(many, { since: "many04", made: 5 }); assert.match(asked, /since=12h$/);
 });

@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { collect } from "./collect.mjs";
 import { opened, feedOf } from "./diff.mjs"; // public/when.js(WHEN)도 함께 불러온다
 import { weather } from "./weather.mjs";
+import { requests } from "./requests.mjs";
 
 const HOUR = 36e5, WD = "일월화수목금토";
 const day = d => { const [y, m, n] = d.split("-").map(Number); return `${m}/${n}(${WD[new Date(Date.UTC(y, m - 1, n)).getUTCDay()]})`; };
@@ -57,8 +58,11 @@ if (process.argv[1]?.endsWith("tick.mjs")) {
   // 날씨는 한 시간에 한 번만 새로 받는다. 받지 못하면 이전 예보를 남기고, 오래된 예보는 앱이 숨긴다
   let sky = old.weather || null;
   if (!sky || now - new Date(sky.at) > 55 * 6e4) try { sky = await weather(now); console.log("날씨", Object.keys(sky.pts).length + "곳"); } catch (e) { console.log("::warning::날씨를 받지 못함: " + e.message); }
+  // 사용자가 알려 준 코트를 저장소 이슈로 옮긴다. 실패해도 빈자리 확인은 계속한다
+  let asked = old.asked || "";
+  if (process.env.GH_TOKEN && process.env.GITHUB_REPOSITORY) try { const q = await requests({ since: asked, token: process.env.GH_TOKEN, repo: process.env.GITHUB_REPOSITORY }); asked = q.since; if (q.made) console.log("새 코트 요청", q.made + "건"); } catch (e) { console.log("::warning::코트 요청을 옮기지 못함: " + e.message); }
   await mkdir(dir, { recursive: true });
-  await writeFile(file, JSON.stringify({ at: now.toISOString(), live, weather: sky, feed: feedOf({ items: old.feed || [] }, news, now.toISOString()).items }));
+  await writeFile(file, JSON.stringify({ at: now.toISOString(), live, weather: sky, asked, feed: feedOf({ items: old.feed || [] }, news, now.toISOString()).items }));
   for (const [k, v] of Object.entries(live)) console.log(k, v.ok ? v.items.length + "건" : "::warning::" + k + " 읽지 못함: " + v.err);
   if (news.length && !quiet(now)) { const all = messages(news), failed = await push(all.slice(0, MAX_PUSH), NTFY_TOKEN); if (all.length > MAX_PUSH) console.log(`::warning::한 번에 보낼 수 있는 수를 넘어 알림 ${all.length - MAX_PUSH}개를 뺐습니다.`); if (failed) console.log("::warning::알림 " + failed + "개를 보내지 못했습니다."); }
   if (!Object.values(live).some(v => v.ok)) process.exitCode = 1;
