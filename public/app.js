@@ -245,12 +245,14 @@ const openRow = o => `<article class="court open"><div class="when"><b class="dd
 const booked = () => prefs.bookings.filter(b => b.done == null && !ended(b)).sort((a, b) => (a.d + a.t).localeCompare(b.d + b.t));
 const bookRow = b => `<div class="line"><div><span class="time">${dayText(b.d)} ${esc(b.t)}${b.e ? "~" + esc(b.e) : ""}</span><h3>${esc(b.name)}</h3>${b.memo ? `<p>${esc(b.memo)}</p>` : ""}</div><button class="txt" data-share="${esc(b.id)}">공유</button><button class="txt" data-unbook="${esc(b.id)}">삭제</button></div>`;
 const card = (c, items) => { const free = items ? items.filter(vacant) : []; return row(c, { n: free.length, more: items ? "" : statusOf(c), night: free[0]?.v?.h[0] >= 18, on: chosen === c.id }, partRows(c) + (items ? slots(items) : `<div class="acts">${c.parts?.some(p => p.url) ? c.parts.map(p => go(p.url, esc(p.t) + " 예약", "alt")).join("") : go(c.url, linkText(c), "alt")}</div>`)); };
-const statusOf = c => { if (cover(c)) return ` · <b>${sel === today() ? "오늘" : "이날"} 빈자리 없음</b>`; if (c.auto) return ` · ${sel === today() ? "오늘" : "이날"} 접수 없음`; const o = openFor(c.open || [], sel); return o ? " · " + (o.open ? "예약 열린 시기" : `${o.at.getMonth() + 1}/${o.at.getDate()} ${hm(o.at)} 오픈`) : ""; };
+// 자동으로 읽는 곳이라도 이번에 자료를 받았을 때만 "접수 없음"이라고 말한다
+const readNow = c => !!live[c.id === "gm-city" ? "gmuc" : "seoul"]?.ok;
+const statusOf = c => { if (cover(c)) return ` · <b>${sel === today() ? "오늘" : "이날"} 빈자리 없음</b>`; if (c.auto) return readNow(c) ? ` · ${sel === today() ? "오늘" : "이날"} 접수 없음` : " · 접수 여부 미확인"; const o = openFor(c.open || [], sel); return o ? " · " + (o.open ? "예약 열린 시기" : `${o.at.getMonth() + 1}/${o.at.getDate()} ${hm(o.at)} 오픈`) : ""; };
 // 고른 날짜와 조건에 맞는 코트: [접수 중인 묶음, 직접 확인할 코트]
 function found() {
   const all = group(dayItems(sel)), gs = [...all.filter(g => vacant(g[0])), ...(f.openOnly ? [] : all.filter(g => !vacant(g[0])))], have = new Set(gs.map(g => g[0].c.id));
   const time = f.am || f.pm || f.eve;
-  const rest = f.mine || f.openOnly ? [] : [...courts().values()].filter(c => !have.has(c.id) && pass(c) && !(time && c.auto)).sort(order);
+  const rest = f.mine || f.openOnly ? [] : [...courts().values()].filter(c => !have.has(c.id) && pass(c) && !(time && c.auto && readNow(c))).sort(order);
   return { gs, rest };
 }
 function newsBox() {
