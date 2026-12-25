@@ -5,9 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>너른코트</title>
 <meta name="description" content="빈 코트를 한눈에">
-<meta name="theme-color" content="#0e2e22">
-<meta name="claude:search" content="서울·경기 테니스장의 빈자리를 지도와 목록에서 보고 예약 페이지로 바로 가는 앱. 코트, 요일, 시간대를 정하는 맞춤 알림, 실외에서 칠 만한 시간을 알려 주는 날씨, 이번 달 횟수와 연속 주를 보는 테니스 기록이 있다. 짙은 초록과 아이보리에 명조 제목을 쓴 화면. 테니스장 예약 도우미, 빈 코트 찾기, 테니스 지도, 테니스 일지.">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<meta name="theme-color" content="#ffffff">
+<meta name="claude:search" content="서울·경기 테니스장의 빈자리를 지도와 목록에서 보고 예약 페이지로 바로 가는 앱. 코트, 요일, 시간대를 정하는 맞춤 알림, 실외에서 칠 만한 시간을 알려 주는 날씨, 이번 달 횟수와 연속 주를 보는 테니스 기록이 있다. 사진 같은 코트 그림과 흰 바탕, 검은 시간 버튼으로 만든 잡지 같은 화면. 테니스장 예약 도우미, 빈 코트 찾기, 테니스 지도, 테니스 일지.">
 <link rel="stylesheet" href="leaflet.css">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -19,6 +18,7 @@
   <div class="search">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.500 16.500 21 21"/></svg>
     <input id="q" type="search" placeholder="코트 이름, 지역 검색" aria-label="코트 검색" autocomplete="off">
+    <button data-seek aria-label="검색 닫기">✕</button>
   </div>
   <div id="kinds" role="group" aria-label="코트 종류"></div>
 </div>
@@ -27,16 +27,16 @@
 <main id="panel">
   <header id="lawn" class="lawn">
     <button id="grip" aria-label="목록 크기 바꾸기"></button>
+    <div class="brand"><b>너른코트</b><button data-seek aria-label="코트 검색"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/></svg></button><button data-mapview aria-label="지도 보기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg></button></div>
     <div class="lr"><button id="base" aria-haspopup="dialog"></button><a id="streak" href="#my"></a></div>
     <button id="sky" aria-haspopup="dialog"></button>
   </header>
   <div id="body">
     <div id="controls">
+      <div class="where"><div id="days" role="group" aria-label="날짜 고르기"></div><button id="calbtn" aria-expanded="false" aria-controls="cal"></button></div>
+      <div id="cal" hidden></div>
       <div id="next"></div>
       <div id="quick"></div>
-      <div class="where"><h2 class="find">날짜로 찾기</h2><button id="calbtn" aria-expanded="false" aria-controls="cal"></button></div>
-      <div id="days" role="group" aria-label="날짜 고르기"></div>
-      <div id="cal" hidden></div>
       <div id="io" role="group" aria-label="실내 실외"></div>
       <div class="chips" id="chips"></div>
     </div>

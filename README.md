@@ -16,7 +16,7 @@
 `src/weather.mjs`가 한 시간에 한 번 [Open-Meteo](https://open-meteo.com/) 예보(CC BY 4.0)를 받아 같은 자료 파일에 넣습니다. 칠 만한지 가르는 기준은 `public/sky.js`의 `judge`에 있습니다. 무료 사용은 비상업용만 됩니다. 광고를 붙이거나 돈을 받으면 유료 요금제나 기상청 자료로 바꾸세요.
 
 ## 디자인
-제목 글꼴은 Noto Serif KR(OFL)에서 화면에 나오는 글자만 남긴 것입니다. 문구를 고친 뒤 `npm test`가 빠진 글자를 알리면 `tools/make-font.py`를 다시 실행하세요.
+글꼴은 SUIT(OFL)에서 한글 2,350자와 화면에 나오는 글자만 남긴 것입니다. `public/img`의 코트 그림은 3D로 만든 예시이며 실제 코트 사진이 아닙니다. 문구를 고친 뒤 `npm test`가 빠진 글자를 알리면 `tools/make-font.py`를 다시 실행하세요.
 
 ## 코트 요청
 앱의 "찾으시는 코트가 없나요?"로 보낸 글은 10분 확인 때 이 저장소의 [이슈](../../issues)로 옮겨집니다(`src/requests.mjs`). 바로 받고 싶으면 ntfy에서 `neoreun-court-requests`를 구독하세요. 누구나 보낼 수 있으니 이름과 주소를 확인한 뒤 `public/courts.js`에 넣으세요.
