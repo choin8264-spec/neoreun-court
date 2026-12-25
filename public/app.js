@@ -10,7 +10,7 @@ const hm = d => two(d.getHours()) + ":" + two(d.getMinutes());
 const wideScreen = matchMedia("(min-width:900px)");
 
 // ── 저장되는 것: 즐겨찾기, 직접 추가한 코트, 맞춤 알림, 내 조건, 내 위치, 내 예약과 기록 ──
-const blank = { fav: COURTS.filter(c => c.fav).map(c => c.id), custom: [], cond: { on: false, days: [], times: [], areas: [], indoor: false }, loc: { lat: 37.5663, lon: 126.9779, name: "서울시청 근처" }, bookings: [], alerts: {}, full: {}, view: {} };
+const blank = { fav: COURTS.filter(c => c.fav).map(c => c.id), custom: [], cond: { on: false, days: [], times: [], areas: [], indoor: false }, loc: { lat: 37.5663, lon: 126.9779, name: "서울시청 근처" }, bookings: [], alerts: {}, full: {}, view: {}, when: [] };
 let prefs = { ...blank }, db = null, loaded = false, live = {}, feed = [], wx = null;
 // 공개 주소에서는 따로 저장된 자료를 읽고 휴대폰 알림을 쓴다
 const DATA = document.querySelector('meta[name="baro:data"]')?.content;
@@ -344,6 +344,80 @@ const V = {
     <h2>빨리 잡는 요령</h2><ul class="tips"><li>자주 가는 예약 사이트는 미리 가입하고 로그인해 두세요.</li><li>인기 시간은 오픈 일정의 알림으로, 나머지는 새로 열린 코트로 노리세요.</li><li>비나 추위가 걱정되면 실내를 켜고 가격순으로 비교하세요.</li><li>예약 버튼은 직접 눌러야 해요. 광명도시공사처럼 매크로 예약을 금지하는 곳이 있어 자동 예약은 넣지 않았어요.</li></ul>`;
   }
 };
+
+// ── 추천 화면: 확인된 빈자리에서 고르고(pick.js), 날씨와 즐겨찾기로 이유를 붙인다 ──
+let pday = "", pauto = true;
+const CELL = { "wd-am": "평일 아침", "wd-pm": "평일 낮", "wd-eve": "평일 저녁", "we-am": "주말 아침", "we-pm": "주말 낮", "we-eve": "주말 저녁" };
+const myTaste = () => PICK.taste(prefs.when, plays());
+const short = c => c.name.replace(/\s*\(.*\)/, "").replace(/\s*테니스장$/, "");
+const clock = t => { const h = +t.slice(0, 2), m = t.slice(3, 5); return `${h < 6 ? "새벽" : h < 12 ? "오전" : h < 18 ? "오후" : "저녁"} ${h % 12 || 12}시${m === "00" ? "" : " " + +m + "분"}`; };
+const WXSAY = { "추위": "춥지만 칠 만해요", "더위": "덥지만 칠 만해요", "바람": "바람이 조금 있어요", "비 조금": "비가 올 수도 있어요", "젖은 코트": "코트가 젖었을 수 있어요" };
+function picks() {
+  const ds = nextDays(7), cs = courts(), favs = prefs.fav.map(id => cs.get(id)).filter(c => c && spot(c)), taste = myTaste(), by = new Map(ds.map(d => [d, []])), info = new Map(), now = new Date();
+  const known = c => {
+    if (info.has(c.id)) return info.get(c.id);
+    const p = spot(c), near = isFav(c.id) || !p ? null : favs.map(f => ({ name: short(f), km: MAP.km(p, spot(f)), rough: spot(f).rough === 2 || p.rough === 2 })).filter(b => !b.rough).sort((a, b) => a.km - b.km)[0] || null;
+    const o = { c: c.id, court: c, km: km(c), rough: p?.rough === 2, fav: isFav(c.id), buddy: near, played: plays().filter(b => b.name === c.name).length }; info.set(c.id, o); return o;
+  };
+  for (const L of Object.values(live)) for (const x of L.items || []) {
+    if (!x.free || x.s !== "open" || !x.t || !by.has(x.d) || hidden(x, x.d) || (!f.residents && /전용코트|주민 전용|주민 대상/.test(x.n || ""))) continue;
+    const c = cs.get(x.c); if (!c) continue;
+    const v = hours(x, x.d); by.get(x.d).push({ ...known(c), d: x.d, t: x.t, x, v, out: ioOf(c, x.n || "") !== "in", wx: wxOf(c, x, x.d, v) });
+  }
+  return ds.map(d => ({ d, n: by.get(d).length, ...PICK.day(by.get(d), taste, now) }));
+}
+const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>';
+function reason(w) {
+  const k1 = w.km?.toFixed(1);
+  return { time: () => `${w.from === "log" ? "자주 치는" : "내가 고른"} ${CELL[w.cell]}`, fav: () => "즐겨찾는 코트", buddy: () => `즐겨찾는 ${w.name}에서 ${k1}km`, played: () => `${w.n}번 친 곳`, km: () => prefs.loc.name === blank.loc.name ? `서울시청에서 ${k1}km` : `내 위치에서 ${w.rough ? "약 " + Math.round(w.km) : k1}km`,
+    wx: () => `${w.t}°, 바람 ${w.w}m/s, ${w.lv === "good" ? "치기 좋아요" : WXSAY[w.why] || "칠 만해요"}`, nowx: () => "날씨 예보는 아직 몰라요", roof: () => "실내라 날씨 걱정이 없어요" }[w.k]();
+}
+const cost = p => p.x.p ? p.x.p.toLocaleString("ko") + "원" : "";
+const book = (p, cls, html) => `<a class="${cls}" href="${esc(safeUrl(p.x.u) || p.court.url)}" target="_blank" rel="noopener"${bk(p.x, p.d)} aria-label="${esc(p.court.name)} ${esc(dayWord(p.d))} ${esc(p.v.label)} 예약하기">${html}</a>`;
+const dayName = d => d === today() ? "오늘" : d === nextDays(2)[1] ? "내일" : WD[parseDay(d).getDay()] + "요일";
+// 고른 날이 오늘이 아닐 때 오늘은 왜 아닌지 한 줄로 알려 준다
+const notToday = t => t.lv === "fit" ? "" : t.lv === "ok" ? "오늘은 딱 맞는 자리가 없어요." : t.lv === "bad" ? "오늘 남은 자리는 날씨가 나빠서 뺐어요." : "오늘은 지금 갈 수 있는 빈자리가 없어요.";
+function heroCard(p) {
+  return `<article class="ace"><p class="when1">${p.lv === "fit" ? `<i class="ball"></i>${esc(dayName(p.d))}, 여기가 딱이다` : `${esc(dayName(p.d))}, 이 자리는 어때요?`}</p>
+    <button class="acename" data-courtday="${esc(p.c)}" data-d="${p.d}"><b>${esc(clock(p.t))}</b><b>${esc(p.court.name)}</b></button>
+    <ul>${p.why.map(w => `<li>${TICK}${esc(reason(w))}</li>`).join("")}</ul>
+    <div class="acts">${book(p, "main", `${esc(p.v.label)}<small>${cost(p) ? cost(p) + " · " : ""}예약하기</small>`)}${p.more.slice(0, 2).map(m => book(m, "", esc(m.t))).join("")}</div></article>`;
+}
+// 둘째 자리부터는 큰 카드와 겹치는 말을 줄이고 다른 점만 적는다
+const brief = p => [kmText(p.court), p.wx ? `${p.wx.t}°${p.wx.why ? " " + p.wx.why : ""}` : p.out ? "" : "실내", ...p.why.filter(w => ["fav", "buddy", "played"].includes(w.k)).map(reason), p.lv === "fit" || !myTaste().cells.length || p.why[0].k === "time" ? "" : CELL[p.cell], cost(p)].filter(Boolean).join(" · ");
+const nextCard = p => `<article class="also">${book(p, "tm", `<b>${esc(p.t)}</b><small>예약</small>`)}<button data-courtday="${esc(p.c)}" data-d="${p.d}"><b>${p.lv === "fit" ? '<i class="ball"></i>' : ""}${esc(p.court.name)}</b><span>${esc(brief(p))}</span></button></article>`;
+// 즐겨찾는 코트의 그날: 빈자리를 읽는 곳은 시간을, 읽지 못하는 곳은 날씨만 말하고 예약 페이지로 보낸다
+function favLine(c, day) {
+  const d = day.d, p = day.list.find(x => x.c === c.id), indoor = c.indoor === true, sheltered = indoor || c.indoor === "both", w = !indoor && sky() && spot(c) ? SKY.day(wx, spot(c), d, dayFrom(d)) : null, o = openFor(c.open || [], d), dateOnly = (live.gmuc?.items || []).some(x => x.c === c.id && x.d === d && x.s === "open");
+  let lv = "", say, act = go(c.url, "빈자리 확인", "alt");
+  if (p) { lv = p.lv; say = [p, ...p.more].map(x => x.t).sort().slice(0, 4).join(", ") + " 비었어요"; act = book(p, "go", esc(p.t)); }
+  else if (cover(c, d)) { say = freeCount(c.id, d) ? "빈자리는 있지만 날씨나 시간이 맞지 않아요" : "빈자리가 없어요"; act = `<button class="go alt" data-court="${esc(c.id)}">다른 날</button>`; }
+  else if (o && !o.open) { say = `예약이 ${o.at.getMonth() + 1}/${o.at.getDate()} ${hm(o.at)}에 열려요`; act = `<button class="go alt" data-court="${esc(c.id)}">보기</button>`; }
+  else say = (dateOnly ? "접수 중" : "빈자리는 직접 확인") + (indoor ? " · 실내라 날씨 걱정이 없어요" : w ? " · " + (w.lv === "bad" ? sheltered ? "실내 코트를 추천해요" : "실외는 날씨가 나빠요" : `${w.a}~${w.b}시가 칠 만해요`) : "");
+  return { rank: p ? p.lv === "fit" ? 0 : 1 : cover(c, d) ? 4 : (day.lv === "bad" || w?.lv === "bad") && !sheltered ? 3 : 2, html: `<div class="line"><button class="fv" data-court="${esc(c.id)}"><b>${lv === "fit" ? '<i class="ball"></i>' : ""}${esc(short(c))}</b><span>${esc(say)}</span></button>${act}</div>` };
+}
+const freeCount = (id, d) => courtItems(id, d).filter(vacant).length;
+const whenText = t => ["wd", "we"].map(a => { const bs = ["am", "pm", "eve"].filter(b => t.cells.includes(a + "-" + b)); return bs.length ? (a === "wd" ? "평일 " : "주말 ") + bs.map(b => TN[b]).join("·") : ""; }).filter(Boolean).join(", ");
+const whenGrid = on => `<div class="grid6" data-pick="when"><span></span><span>아침</span><span>낮</span><span>저녁</span>${["wd", "we"].map(a => `<span>${a === "wd" ? "평일" : "주말"}</span>` + ["am", "pm", "eve"].map(b => `<button type="button" data-v="${a}-${b}" aria-pressed="${on.includes(a + "-" + b)}" aria-label="${CELL[a + "-" + b]}"><i class="ball"></i></button>`).join("")).join("")}</div>`;
+const whenSheet = () => open("주로 언제 치세요?", `<p class="sub">칠 수 있는 때를 모두 눌러 주세요. 이 시간의 자리를 먼저 추천해요. 공휴일은 주말로 봐요.</p>${whenGrid(myTaste().cells)}<button class="go wide" data-savewhen>저장</button>`);
+function todayView() {
+  const days = picks(), t = myTaste(), ready = Object.keys(live).length > 0;
+  if (pauto || !days.some(x => x.d === pday)) pday = PICK.first(days);
+  const day = days.find(x => x.d === pday), [top, ...rest] = day.list, favs = prefs.fav.map(id => courts().get(id)).filter(Boolean);
+  const strip = `<div class="week1" role="group" aria-label="날짜 고르기">${days.map(x => { const w = sign(x.d); return `<button data-pday="${x.d}" class="${isOff(x.d) ? "off" : ""}" aria-pressed="${x.d === pday}" aria-label="${dayText(x.d)}, ${x.lv === "fit" ? "딱 맞는 자리 있음" : x.lv === "ok" ? "빈자리 있음" : "추천할 자리 없음"}">${x.d === today() ? "오늘" : WD[parseDay(x.d).getDay()]}<b>${+x.d.slice(8)}</b>${w ? icon(w.sign) : ""}<em>${x.lv === "fit" ? '<i class="ball"></i>' : ""}</em></button>`; }).join("")}</div>`;
+  const lead = pauto && pday !== today() ? `<p class="lead">${notToday(days[0])} <b>${esc(dayName(pday))}${day.lv === "fit" ? "에 딱 맞는 자리가 있어요." : " 자리를 보여 드려요."}</b></p>` : "";
+  const indoor = !top && day.lv === "bad" ? [...courts().values()].filter(c => ["once", "hourly"].includes(c.rent) && (c.indoor === true || c.indoor === "both") && km(c) <= PICK.FAR).sort((a, b) => isFav(b.id) - isFav(a.id) || km(a) - km(b)).slice(0, 3) : [];
+  const none = !ready ? `<div class="ace calm"><p class="when1">잠시만요</p><h2>빈자리를 불러오고 있어요</h2></div>` : day.lv === "bad" ? `<div class="ace calm"><p class="when1">${esc(dayName(pday))}</p><h2>실내가 좋은 날이에요</h2><p>날씨가 나빠서 실외 빈자리 ${day.bad}개는 추천에서 뺐어요.</p></div>${indoor.length ? `<h2>가까운 실내 코트</h2><p class="sub">빈자리는 앱이 알 수 없어요. 예약 페이지에서 확인해 주세요.</p><div class="lines">${indoor.map(c => `<div class="line"><button class="fv" data-court="${esc(c.id)}"><b>${esc(c.name)}</b><span>${esc([kmText(c), c.area].filter(Boolean).join(" · "))}</span></button>${go(c.url, "확인", "alt")}</div>`).join("")}</div>` : ""}`
+    : `<div class="ace calm"><p class="when1">${esc(dayName(pday))}</p><h2>${day.n ? "지금 갈 만한 빈자리가 없어요" : "확인된 빈자리가 없어요"}</h2><p>공 표시가 있는 날을 눌러 보세요.</p></div>`;
+  const favRows = favs.map(c => ({ ...favLine(c, day), k: km(c) })).sort((a, b) => a.rank - b.rank || a.k - b.k);
+  return `${strip}${lead}<div class="duo"><div>${top ? heroCard(top) : none}</div><div>
+    ${t.cells.length ? `<button class="mine" data-when><span>${t.from === "log" ? "기록을 보니" : "내가 치는 때"}</span><b>${esc(whenText(t))}</b><em>바꾸기</em></button>` : `<div class="askwhen"><h2>주로 언제 치세요?</h2><p class="sub">눌러 두면 그 시간의 자리를 먼저 골라 드려요.</p>${whenGrid([])}<button class="go wide" data-savewhen>이대로 추천받기</button></div>`}
+    ${rest.length ? `<h2>${esc(dayName(pday))} 다른 자리</h2>${rest.slice(0, 3).map(nextCard).join("")}` : ""}</div></div>
+    <h2>${esc(dayName(pday))} 즐겨찾는 코트</h2>${favRows.length ? `<div class="lines">${favRows.map(r => r.html).join("")}</div>` : `<div class="box"><p><strong>자주 가는 코트의 별을 눌러 주세요.</strong></p><p>그 코트와 가까운 자리를 먼저 추천하고, 날마다 칠 만한지 여기에 모아 드려요.</p><button class="go alt wide" data-favs>코트 고르러 가기</button></div>`}
+    <a class="rest" href="#find"><b>빈자리 모두 보기</b><span>코트, 날짜, 지역을 직접 고를 수 있어요</span></a>
+    <p class="sub note">빈자리는 앱이 확인할 수 있는 코트 ${new Set(Object.values(live).flatMap(L => L.ok && L.covers || [])).size}곳에서만 추천해요. 그사이 예약됐을 수 있어요. 거리는 직선거리예요.</p>`;
+}
+V.today = todayView;
 // 즐겨찾기한 코트마다 어디까지 알 수 있는지. 취소 자리는 날짜별 현황을 공개하는 곳만 알 수 있다
 const watch = c => cover(c, today()) ? "취소 자리까지 확인" : live.gmuc && c.id === "gm-city" ? "빈 날짜까지 확인" : (live.seoul?.items || []).some(x => x.c === c.id) ? "접수가 열리는 것만 확인" : "자동 확인 안 됨";
 // 라켓여우 버튼 자리. Claude에서 여는 화면에만 넣고 공개 주소에서는 비워 둔다
@@ -389,7 +463,7 @@ function subsSheet(id) {
 function markOn(id, t) { const r = prefs.alerts[id]; if (r && !r.on?.includes(t)) { r.on = [...(r.on || []), t]; save(); } }
 const anyFilter = () => f.kind || f.io || f.region || f.week || f.fav || f.mine || f.alert || f.am || f.pm || f.eve || f.areas.length || f.priced || $("#q").value;
 // 넓은 화면은 첫 화면 옆에 지도가 늘 있으므로 지도 탭이 따로 없다
-const tab = () => { const h = location.hash.slice(1); return !Object.hasOwn(V, h) || (h === "map-view" && wideScreen.matches) ? "find" : h; };
+const tab = () => { const h = location.hash.slice(1); return h === "map-view" && wideScreen.matches ? "find" : Object.hasOwn(V, h) ? h : "today"; };
 
 const SIGN = { sun: "맑음", part: "구름 조금", cloud: "흐림", rain: "비", snow: "눈", wind: "강풍" };
 const sign = d => sky() && SKY.day(wx, here(), d);
@@ -428,6 +502,7 @@ function draw() {
   const now = tab(), top = $("#body").scrollTop, was = document.body.dataset.tab;
   document.body.dataset.tab = now;
   document.querySelectorAll("#tabs a").forEach(a => a.hash === "#" + now ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  if (now === "today") { drawHead(); drawNext(); }
   if (now === "find" || now === "map-view") { drawHead(); drawFinder(); drawDays(); if (now === "find") { drawSky(); drawNext(); } }
   if (was === "map-view" && now !== was) chosen = null;
   if (was !== now && now === "map-view") openH = chosen ? .5 : .1;
@@ -550,6 +625,10 @@ document.addEventListener("click", e => {
   const d = b.dataset, has = k => k in d;
   if (has("close")) sheet.close();
   else if (b.closest("[data-pick]")) { const g = b.closest("[data-pick]"), on = b.getAttribute("aria-pressed") === "true"; if (g.dataset.pick === "sort") g.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", !on || g.dataset.pick === "sort"); }
+  else if (has("pday")) { pday = d.pday; pauto = false; draw(); }
+  else if (has("when")) whenSheet();
+  else if (has("savewhen")) { const on = [...b.parentElement.querySelectorAll('[data-pick="when"] [aria-pressed=true]')].map(x => x.dataset.v); if (!on.length && !sheet.open) return toast("칠 수 있는 때를 하나 이상 눌러 주세요."); prefs.when = on; pauto = true; save(); if (sheet.open) sheet.close(); draw(); }
+  else if (has("favs")) { location.hash = "find"; f.openOnly = false; draw(); $("#q").focus(); }
   else if (b.id === "sky") skySheet();
   else if (has("skyday")) { sheet.close(); soonView = false; sel = d.skyday; month = sel.slice(0, 7); limit = 30; draw(); }
   else if (has("alerts")) alertsSheet();
