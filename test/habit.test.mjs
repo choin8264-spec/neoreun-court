@@ -51,7 +51,7 @@ test("날씨 받기: 모든 코트 근처에 지점이 있고, 이상한 응답�
   for (const [id, [lat, lon]] of Object.entries(GEO)) assert.ok(SKY.hour(w, { lat, lon }, "2026-12-26", 10), id);
   assert.equal(w.pts[keys[0]].t.length, DAYS * HOURS); await assert.rejects(weather(now, async () => '{"error":true}')); assert.throws(() => pack([body()], keys, now));
 });
-test("화면 문구의 글자가 제목 글꼴에 모두 있다 (없으면 tools/make-font.py 실행)", async () => {
+test("화면 문구의 글자가 글꼴에 모두 있다 (없으면 tools/make-font.py 실행)", async () => {
   const has = new Set(await readFile("tools/font-chars.txt", "utf8")); let text = ""; for (const f of ["app.js", "sky.js", "index.html", "courts.js"]) text += await readFile("public/" + f, "utf8");
   assert.deepEqual([...new Set(text.match(/[가-힣]/g))].filter(c => !has.has(c)), []);
 });

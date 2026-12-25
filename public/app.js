@@ -119,16 +119,18 @@ const partRows = c => { const ps = partsOf(c).filter(p => p.courts || p.priceTex
 const rentText = c => ({ regular: "매주 정기대관", hourly: "시간제 연습 가능", lesson: "레슨만 안내", ask: "대관 여부 미확인" })[c.rent] || "";
 const facts = (c, more = "") => [KN[c.kind], c.indoor === "both" ? "실내·실외" : c.indoor === true ? "실내" : c.indoor === false ? "실외" : "실내외 미확인", c.courts && !c.parts ? c.courts : "", c.area].filter(Boolean).map(esc).join(" · ") + more + (rentText(c) ? ` <span class="tag">${rentText(c)}</span>` : "");
 const kmPill = c => kmText(c) ? `<span class="km">${esc(kmText(c))}</span>` : "";
-// 코트 그림: 사진 대신 위에서 비스듬히 본 코트. 바닥 색은 확인된 재질(하드, 인조잔디, 클레이)이나 실내외를 따르고, 각도는 코트마다 다르다
-const FLOOR = { hard: ["#3d6b86", "#2f8a78"], turf: ["#2f7a4b", "#3f945d"], clay: ["#a2532f", "#c4703f"], in: ["#1f4a63", "#2f6b8a"], out: ["#28704a", "#3b8a5e"], un: ["#5f6963", "#838d86"] };
-const floorOf = c => { const t = (c.courts || "") + (c.note || "") + c.name; return /클레이/.test(t) ? "clay" : /인조잔디/.test(t) ? "turf" : /하드/.test(t) ? "hard" : c.indoor === true ? "in" : c.indoor == null ? "un" : "out"; };
-function thumb(c, n = 0, tag = "span") {
-  const [a, b] = FLOOR[floorOf(c)]; let k = 7; for (const x of c.id) k = (k * 31 + x.charCodeAt(0)) % 9973;
-  const turn = [-24, -14, 16, 26, -34, 36][k % 6], x = 38 + k % 5 * 2, y = 36 + k % 3 * 3, ball = [[14, 58], [60, 16], [18, 18], [58, 54]][k % 4];
-  return `<span class="thumb"><svg viewBox="0 0 76 76" aria-hidden="true"><path fill="${a}" stroke="none" d="M0 0h76v76H0z"/><g transform="translate(${x} ${y}) rotate(${turn}) skewX(-8)" stroke="#fff" stroke-width="1.500"><path d="M-21-38h42v76h-42z" fill="${b}"/><path d="M-15-38v76M15-38v76M-15-20h30M-15 20h30M0-20v40"/><path d="M-25 0h50" stroke-width="2.500"/></g>${c.indoor === true ? '<path d="M8 0 0 22V0zM40 0 28 76H8zM76 0v30L60 76H46L56 0z" fill="#fff" stroke="none" opacity=".12"/>' : ""}<circle cx="${ball[0]}" cy="${ball[1]}" r="4" fill="#dcef4a" stroke="none"/></svg>${n ? `<em>빈자리 ${n > 999 ? "999+" : n}</em>` : ""}</span>`;
+// 코트 그림: 3D로 만든 예시이며 그 코트의 사진이 아니다. 바닥은 확인된 재질이나 실내외를 따르고, 한 코트는 늘 같은 그림을 쓴다
+const SHOTS = { hard: ["blue", "green"], turf: ["turf"], clay: ["clay"], in: ["blue", "green"], out: ["blue", "green", "turf"] }, OUTDOOR = ["low", "air", "ball", "net", "top"];
+const floorOf = c => { const t = (c.courts || "") + (c.note || "") + c.name; return c.indoor === true ? "in" : /클레이/.test(t) ? "clay" : /인조잔디/.test(t) ? "turf" : /하드/.test(t) ? "hard" : "out"; };
+function shot(c, night) {
+  let k = 7; for (const x of c.id) k = (k * 31 + x.charCodeAt(0)) % 9973;
+  const fl = floorOf(c), skin = SHOTS[fl][k % SHOTS[fl].length], set = fl === "in" ? ["in1", "in2", "in3"] : OUTDOOR;
+  return `img/${skin}-${night && fl !== "in" && /blue|green/.test(skin) ? "night" : set[(k >> 2) % set.length]}.webp`;
 }
-const priceLine = c => partRows(c) ? "" : c.priceText ? `<span class="price">${esc(c.priceText)}</span>` : "";
-const head = (c, { n = 0, more = "", data = "court" } = {}) => `<div class="ct"><button class="nm" data-${data}="${esc(c.id)}">${thumb(c, n)}<span class="tx"><b>${esc(c.name)}</b><span>${facts(c, more)}</span>${priceLine(c)}</span></button><div class="side">${kmPill(c)}${star(c)}</div></div>`;
+const thumb = (c, n = 0, night = false) => `<span class="thumb"><img src="${shot(c, night)}" alt="" width="640" height="500" loading="lazy" decoding="async">${n ? `<em>빈자리 ${n > 999 ? "999+" : n}</em>` : ""}</span>`;
+const priceLine = c => partRows(c) ? "" : /\d|무료/.test(c.priceText || "") ? `<span class="price">${esc(c.priceText)}</span>` : "";
+// 코트 한 줄: 왼쪽 그림, 오른쪽에 이름과 거리, 그 아래로 시간 버튼
+const row = (c, { n = 0, more = "", data = "court", night = false, on = false, table = false } = {}, inner = "") => `<article class="court${on ? " on" : ""}${table ? " tb" : ""}" data-id="${esc(c.id)}"><button class="pic" data-${data}="${esc(c.id)}" tabindex="-1" aria-hidden="true">${thumb(c, n, night)}</button><div class="bd"><div class="ct"><button class="nm" data-${data}="${esc(c.id)}"><b>${esc(c.name)}</b><span>${facts(c, more)}</span>${priceLine(c)}</button><div class="side">${kmPill(c)}${star(c)}</div></div>${inner}</div></article>`;
 const go = (u, t = "예약하기", k = "") => safeUrl(u) ? `<a class="go ${k}" href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : "";
 const naver = c => "https://map.naver.com/p/search/" + encodeURIComponent(c.name);
 const linkText = c => /map\.naver/.test(c.url) ? "네이버에서 확인" : "예약 페이지";
@@ -217,17 +219,19 @@ function drawNext() {
   $("#next").innerHTML = h;
 }
 const askPlayed = b => `<div class="played"><p><b>${esc(dayWord(b.d))} ${esc(b.t)}</b> ${esc(b.name)}<br>치셨나요?</p><button class="go" data-played="${esc(b.id)}">쳤어요</button><button class="go alt" data-missed="${esc(b.id)}">못 쳤어요</button></div>`;
-let quickAll = false;
+let quickAll = false, soonView = true;
+// 처음에는 가까운 날의 빈자리를 모아 보여 주고, 날짜나 조건을 고르면 그날의 코트 목록으로 바뀐다
+const isSoon = () => soonView && !$("#q").value && !["private", "lesson"].includes(f.kind) && !chosen && Object.values(live).some(L => L.covers);
 // 첫 날짜의 시간 몇 개를 바로 누를 수 있게 하고, 나머지는 코트 화면에서 날짜별로 본다
 function quickCard(g) {
   const d = g.at[0].x.d, day = g.at.filter(i => i.x.d === d), show = day.slice(0, 3), left = g.at.length - show.length;
-  return `<article class="court">${head(g.c, { n: g.n })}<div class="when"><span>${esc(dayWord(d))}</span>${wxTag(wxOf(g.c, show[0].x, d, show[0].v))}</div><div class="times">${show.map(i => `<a href="${esc(safeUrl(i.x.u) || i.c.url)}" target="_blank" rel="noopener"${bk(i.x, d)} aria-label="${esc(g.c.name)} ${esc(dayWord(d))} ${esc(i.v.label)} 예약하기">${esc(i.x.t)}${i.n > 1 ? `<small>${i.n}면</small>` : ""}</a>`).join("")}${left ? `<button data-courtday="${esc(g.c.id)}" data-d="${d}" aria-label="${esc(g.c.name)} 빈 시간 ${left}개 더 보기">+${left}</button>` : ""}</div></article>`;
+  return row(g.c, { n: g.n, night: show[0].v.h[0] >= 18 }, `<div class="when"><span>${esc(dayWord(d))}</span>${wxTag(wxOf(g.c, show[0].x, d, show[0].v))}</div><div class="times">${show.map(i => `<a href="${esc(safeUrl(i.x.u) || i.c.url)}" target="_blank" rel="noopener"${bk(i.x, d)} aria-label="${esc(g.c.name)} ${esc(dayWord(d))} ${esc(i.v.label)} 예약하기">${esc(i.x.t)}${i.n > 1 ? `<small>${i.n}면</small>` : ""}</a>`).join("")}${left ? `<button data-courtday="${esc(g.c.id)}" data-d="${d}" aria-label="${esc(g.c.name)} 빈 시간 ${left}개 더 보기">+${left}</button>` : ""}</div>`);
 }
 function drawQuick() {
-  const box = $("#quick"); if ($("#q").value || ["private", "lesson"].includes(f.kind) || !Object.values(live).some(L => L.covers)) { box.innerHTML = ""; return; }
-  const k = qk(), { rows, total } = quickItems(k), n = quickAll ? 99 : 3, left = $("#quick .qt")?.scrollLeft || 0;
+  const box = $("#quick"); document.body.classList.toggle("soon", isSoon()); if (!isSoon()) { box.innerHTML = ""; return; }
+  const k = qk(), { rows, total } = quickItems(k), n = quickAll ? 99 : 5, left = $("#quick .qt")?.scrollLeft || 0;
   const seen = Math.min(...Object.values(live).filter(L => L.ok && L.covers).map(L => +new Date(L.at))), only = [f.io && (f.io === "in" ? "실내" : "실외"), ...f.areas].filter(Boolean).join(", "), fresh = feed.filter(x => Date.now() - new Date(x.at) < 864e5).length;
-  box.innerHTML = `<h2>바로 예약할 빈자리</h2><p class="sub live"><i></i>${rows.length ? `${rows.length}곳 ${total.toLocaleString("ko")}자리` : "부천, 강서, 구로 고척"}${seen < Infinity ? " · " + ago(seen) + " 확인" : ""}${fresh ? ` · 24시간 동안 새로 ${fresh > 59 ? "60개 넘게" : fresh + "개"}` : ""}</p><div class="qt" role="group" aria-label="언제">${Object.entries(QUICK).filter(([q]) => q !== "mine" || rules().length).map(([q, t]) => `<button data-quick="${q}" aria-pressed="${q === k}">${t}</button>`).join("")}</div>`
+  box.innerHTML = `<h2>${QUICK[k]} 빈 코트 <em>${rows.length}곳</em></h2><p class="sub live"><i></i>${rows.length ? `${total.toLocaleString("ko")}자리` : "부천, 강서, 구로 고척"}${seen < Infinity ? " · " + ago(seen) + " 확인" : ""}${fresh ? ` · 24시간 동안 새로 ${fresh > 59 ? "60개 넘게" : fresh + "개"}` : ""}</p><div class="qt" role="group" aria-label="언제">${Object.entries(QUICK).filter(([q]) => q !== "mine" || rules().length).map(([q, t]) => `<button data-quick="${q}" aria-pressed="${q === k}">${t}</button>`).join("")}</div>`
     + (rows.length ? rows.slice(0, n).map(quickCard).join("") + (rows.length > n ? `<button class="go alt wide" data-quickall>빈자리 있는 코트 ${rows.length - n}곳 더 보기</button>` : "")
       : k === "mine" ? `<p class="sub">내 알림에 맞는 빈자리가 아직 없어요. 새로 나면 여기에 먼저 보여 드려요.</p>` : `<p class="sub">${QUICK[k]}에는 확인된 ${only ? esc(only) + " " : ""}빈자리가 없어요.${only ? "" : " 다른 때를 눌러 보세요."}</p>`)
     + (only ? `<button class="txt" data-only>${esc(only)}만 보는 중 · 모두 보기</button>` : "");
@@ -240,7 +244,7 @@ const openRow = o => `<article class="court open"><div class="when"><b class="dd
 // ── 화면 ──
 const booked = () => prefs.bookings.filter(b => b.done == null && !ended(b)).sort((a, b) => (a.d + a.t).localeCompare(b.d + b.t));
 const bookRow = b => `<div class="line"><div><span class="time">${dayText(b.d)} ${esc(b.t)}${b.e ? "~" + esc(b.e) : ""}</span><h3>${esc(b.name)}</h3>${b.memo ? `<p>${esc(b.memo)}</p>` : ""}</div><button class="txt" data-share="${esc(b.id)}">공유</button><button class="txt" data-unbook="${esc(b.id)}">삭제</button></div>`;
-const card = (c, items) => { const n = items ? items.filter(vacant).length : 0; return `<article class="court${chosen === c.id ? " on" : ""}" data-id="${esc(c.id)}">${head(c, { n, more: items ? "" : statusOf(c) })}${partRows(c)}${items ? slots(items) : `<div class="acts">${c.parts?.some(p => p.url) ? c.parts.map(p => go(p.url, esc(p.t) + " 예약", "alt")).join("") : go(c.url, linkText(c), "alt")}</div>`}</article>`; };
+const card = (c, items) => { const free = items ? items.filter(vacant) : []; return row(c, { n: free.length, more: items ? "" : statusOf(c), night: free[0]?.v?.h[0] >= 18, on: chosen === c.id }, partRows(c) + (items ? slots(items) : `<div class="acts">${c.parts?.some(p => p.url) ? c.parts.map(p => go(p.url, esc(p.t) + " 예약", "alt")).join("") : go(c.url, linkText(c), "alt")}</div>`)); };
 const statusOf = c => { if (cover(c)) return ` · <b>${sel === today() ? "오늘" : "이날"} 빈자리 없음</b>`; if (c.auto) return ` · ${sel === today() ? "오늘" : "이날"} 접수 없음`; const o = openFor(c.open || [], sel); return o ? " · " + (o.open ? "예약 열린 시기" : `${o.at.getMonth() + 1}/${o.at.getDate()} ${hm(o.at)} 오픈`) : ""; };
 // 고른 날짜와 조건에 맞는 코트: [접수 중인 묶음, 직접 확인할 코트]
 function found() {
@@ -249,24 +253,32 @@ function found() {
   const rest = f.mine || f.openOnly ? [] : [...courts().values()].filter(c => !have.has(c.id) && pass(c) && !(time && c.auto)).sort(order);
   return { gs, rest };
 }
+function newsBox() {
+  const t0 = today(), news = feed.filter(x => (x.d || x.to || t0) >= t0 && safeUrl(x.u) && courts().get(x.c) && (isFav(x.c) || km(courts().get(x.c)) <= 10) && pass(courts().get(x.c), x.n)).sort((a, b) => order(courts().get(a.c), courts().get(b.c))).slice(0, 6);
+  return news.length ? `<h2>가까이 새로 열린 코트</h2><div class="news">${news.map(x => { const c = courts().get(x.c), v = x.d && !x.t ? null : hours(x); return `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc([kmText(c), ago(x.at)].filter(Boolean).join(" · "))}<b>${esc(c.name)} ${esc(courtNo(x.n || ""))}</b>${esc([x.free ? "빈자리" : "접수 시작", x.d ? dayText(x.d) : /평일|주중/.test(x.n) ? "평일" : /주말|휴일/.test(x.n) ? "주말" : "", v?.label].filter(Boolean).join(" "))}</a>`; }).join("")}</div>` : "";
+}
+function footer() {
+  const bad = Object.values(live).filter(L => !L.ok).map(L => L.label), st = Object.values(live).filter(L => L.ok && L.at).map(L => +new Date(L.at));
+  return `<p class="sub">${st.length ? "접수 상태 확인: " + ago(Math.max(...st)) + ". " : ""}${bad.length ? "이번에 읽지 못한 곳: " + esc(bad.join(", ")) + ". " : ""}거리는 직선거리이고, 약이 붙은 곳은 동네 중심으로 잰 값이에요. 코트 그림은 예시라서 실제 모습과 달라요. 지도 자료 © OpenStreetMap contributors, Overture Maps.</p>`;
+}
 const V = {
   find() {
     const all = found(); let h = "";
+    if (isSoon()) return newsBox() + askCourt() + footer();
     if (chosen) { const c = courts().get(chosen), g = all.gs.find(g => g[0].c.id === chosen); if (c) h += card(c, g); else chosen = null; }
     const gs = mode === "table" ? all.gs : all.gs.filter(g => g[0].c.id !== chosen), rest = all.rest.filter(c => c.id !== chosen);
-    const t0 = today(), news = feed.filter(x => (x.d || x.to || t0) >= t0 && safeUrl(x.u) && courts().get(x.c) && (isFav(x.c) || km(courts().get(x.c)) <= 10) && pass(courts().get(x.c), x.n)).sort((a, b) => order(courts().get(a.c), courts().get(b.c))).slice(0, 6);
     // 찾은 것이 하나도 없으면 빈 목록 대신 코트를 알려 달라고 한다
     if ($("#q").value.trim() && !all.gs.length && !all.rest.length) return h + askCourt() + `<button class="go alt wide" data-reset>검색과 조건 지우기</button>`;
     const by = f.sort === "price" ? "가격 낮은 순" : f.sort === "name" ? "이름 순" : "가까운 순";
     if (f.kind !== "lesson" && f.kind !== "private" || gs.length) {
       const free = gs.filter(g => vacant(g[0])), maybe = gs.filter(g => !vacant(g[0])), n = [all.gs.filter(g => vacant(g[0])).length, all.gs.filter(g => !vacant(g[0])).length];
-      const show = xs => (mode === "table" ? axis : "") + xs.slice(0, limit).map(g => mode === "table" ? `<article class="court">${head(g[0].c, { n: g.filter(vacant).length })}${bar(g)}</article>` : card(g[0].c, g)).join("");
+      const show = xs => (mode === "table" ? axis : "") + xs.slice(0, limit).map(g => mode === "table" ? row(g[0].c, { table: true }, bar(g)) : card(g[0].c, g)).join("");
       const seen = Object.values(live).filter(L => L.ok && L.covers).map(L => +new Date(L.at));
       h += `<div class="head"><h2>빈자리 있는 코트 <em>${n[0]}곳</em></h2><div class="seg"><button data-mode="list" aria-pressed="${mode === "list"}">목록</button><button data-mode="table" aria-pressed="${mode === "table"}">시간표</button></div></div><p class="sub">${dayText(sel)} · ${by}${seen.length ? " · " + ago(Math.min(...seen)) + " 확인" : ""}</p>`;
       if (free.length) h += show(free);
       else if (!Object.keys(live).length) h += `<div class="box"><p><strong>예약 정보를 불러오는 중이에요.</strong></p></div>`;
       else if (!n[0]) h += `<div class="box"><p><strong>이 조건에 빈자리가 확인된 코트가 없어요.</strong></p><p>빈자리는 지금 부천시, 강서구, 구로 고척 테니스장만 확인할 수 있어요.</p>${anyFilter() ? `<button class="go alt wide" data-reset>조건 모두 지우기</button>` : ""}</div>`;
-      if (news.length) h += `<h2>가까이 새로 열린 코트</h2><div class="news">${news.map(x => { const c = courts().get(x.c), v = x.d && !x.t ? null : hours(x); return `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc([kmText(c), ago(x.at)].filter(Boolean).join(" · "))}<b>${esc(c.name)} ${esc(courtNo(x.n || ""))}</b>${esc([x.free ? "빈자리" : "접수 시작", x.d ? dayText(x.d) : /평일|주중/.test(x.n) ? "평일" : /주말|휴일/.test(x.n) ? "주말" : "", v?.label].filter(Boolean).join(" "))}</a>`; }).join("")}</div>`;
+      h += newsBox();
       if (maybe.length) h += `<div class="head"><h2>접수 중, 빈자리는 미확인 <em>${n[1]}곳</em></h2></div><p class="warn"><strong>이미 다 찼을 수 있어요.</strong> 이 코트들은 날짜별 빈자리가 예약 사이트에서만 보여요. 시간을 누르면 바로 열려요.</p>` + show(maybe);
     }
     const lost = f.io ? [...courts().values()].filter(c => { const k = f.io; f.io = ""; const y = c.indoor == null && pass(c); f.io = k; return y; }).length : 0;
@@ -274,18 +286,16 @@ const V = {
     if (rest.length) h += `<div class="head"><h2>${f.kind === "lesson" ? "레슨장" : f.kind === "private" ? "사설 코트" : "직접 확인할 코트"} <em>${rest.length}곳</em></h2></div><p class="sub">${f.kind === "lesson" ? "코트만 빌리기 어려운 곳이 많아요. 시간제 이용이 확인된 곳은 따로 표시했어요." : "이날 빈자리나 접수가 없거나, 앱이 자동으로 읽지 못하는 곳이에요. " + by}</p>` + [...rest].sort((a, b) => f.kind === "lesson" ? (b.rent === "hourly") - (a.rent === "hourly") : 0).slice(0, limit).map(c => card(c)).join("");
     if (gs.length > limit || rest.length > limit) h += `<button class="go alt wide" data-more>더 보기</button>`;
     const hid = Object.values(prefs.full || {}).filter(at => at > Date.now() - 864e5).length; if (hid) h += `<button class="txt" data-unhide>자리 없어서 숨긴 ${hid}건 다시 보기</button>`;
-    h += askCourt();
-    const bad = Object.values(live).filter(L => !L.ok).map(L => L.label), st = Object.values(live).filter(L => L.ok && L.at).map(L => +new Date(L.at));
-    return h + `<p class="sub">${st.length ? "접수 상태 확인: " + ago(Math.max(...st)) + ". " : ""}${bad.length ? "이번에 읽지 못한 곳: " + esc(bad.join(", ")) + ". " : ""}거리는 직선거리이고, 약이 붙은 곳은 동네 중심으로 잰 값이에요. 지도 자료 © OpenStreetMap contributors, Overture Maps.</p>`;
+    return h + askCourt() + footer();
   },
-  schedule() { const o = openings(), a = o[0]; return `<header class="lawn"><h2>${a ? "다음 예약 오픈" : "오픈 일정"}</h2>${a ? `<p class="big">${esc(until(a.at))}</p><p>${dayText(a.at)} ${hm(a.at)}<br>${esc(a.c.name)}</p>` : ""}</header><h2>곧 열리는 예약</h2><p class="sub">알림을 누르면 오픈 5분 전 일정이 구글 캘린더에 준비돼요.</p>` + (o.map(openRow).join("") || `<div class="box"><p>조건에 맞는 오픈 일정이 없어요.</p></div>`); },
+  schedule() { const o = openings(), a = o[0]; return `<header class="lawn night"><h2>${a ? "다음 예약 오픈" : "오픈 일정"}</h2>${a ? `<p class="big">${esc(until(a.at))}</p><p>${dayText(a.at)} ${hm(a.at)}<br>${esc(a.c.name)}</p>` : ""}</header><h2>곧 열리는 예약</h2><p class="sub">알림을 누르면 오픈 5분 전 일정이 구글 캘린더에 준비돼요.</p>` + (o.map(openRow).join("") || `<div class="box"><p>조건에 맞는 오픈 일정이 없어요.</p></div>`); },
   my() {
     const b = booked(), w = waiting(), ps = plays();
     return recordHead(ps) + (globalThis.ACCOUNT?.card() || "") + w.slice(0, 3).map(askPlayed).join("") + `
     <h2>내 예약</h2>${b.map(bookRow).join("") || `<p class="sub">예약을 마친 뒤 적어 두면 첫 화면에 다음 일정과 그때 날씨가 보여요.</p>`}<button class="go alt wide" data-book>예약 적어 두기</button>
     ${ps.length ? `<h2>최근 기록</h2>${ps.slice(0, 3).map(playRow).join("")}${ps.length > 3 ? `<button class="txt" data-plays>기록 ${ps.length}개 모두 보기</button>` : ""}` : ""}${GEAR}
     ${alertBox()}
-    <h2>즐겨찾기 ${prefs.fav.filter(i => courts().has(i)).length}곳</h2>${[...courts().values()].filter(c => isFav(c.id)).sort(order).map(c => `<article class="court">${head(c, { more: " · " + watch(c) })}</article>`).join("") || `<p class="sub">코트 이름 옆 별을 누르면 여기에 모여요.</p>`}
+    <h2>즐겨찾기 ${prefs.fav.filter(i => courts().has(i)).length}곳</h2>${[...courts().values()].filter(c => isFav(c.id)).sort(order).map(c => row(c, { more: " · " + watch(c) })).join("") || `<p class="sub">코트 이름 옆 별을 누르면 여기에 모여요.</p>`}
     <h2>내 조건</h2><div class="box"><p><strong>${prefs.cond.on ? esc(condText()) : "아직 정하지 않았어요."}</strong></p><p>${prefs.cond.on ? (DATA ? "첫 화면의 내 조건을 누르면 맞는 코트만 보여요." : "접수가 새로 열리면 대화방으로 알려 드려요. 1시간마다 확인해요.") : "코트와 상관없이 지역, 요일, 시간대로 한 번에 찾을 때 써요."}</p><button class="go alt wide" data-cond>${prefs.cond.on ? "조건 바꾸기" : "조건 정하기"}</button></div>
     <h2>빨리 잡는 요령</h2><ul class="tips"><li>자주 가는 예약 사이트는 미리 가입하고 로그인해 두세요.</li><li>인기 시간은 오픈 일정의 알림으로, 나머지는 새로 열린 코트로 노리세요.</li><li>비나 추위가 걱정되면 실내를 켜고 가격순으로 비교하세요.</li><li>예약 버튼은 직접 눌러야 해요. 광명도시공사처럼 매크로 예약을 금지하는 곳이 있어 자동 예약은 넣지 않았어요.</li></ul>`;
   }
@@ -346,7 +356,7 @@ function drawDays() {
   (calOpen ? $("#days") : $("#cal")).innerHTML = "";
   if (!calOpen) {
     const left = $("#days").scrollLeft;
-    $("#days").innerHTML = (ds.includes(sel) ? ds : [sel, ...ds]).map(d => { const n = count(d), p = parseDay(d), w = sign(d); return `<button data-day="${d}" class="${isOff(d) ? "off" : ""}" aria-pressed="${d === sel}" aria-label="${dayText(d)}${w ? ", " + SIGN[w.sign] + ", 최고 " + w.hi + "도" : ""}, 빈자리 있는 코트 ${n}곳">${d === today() ? "오늘" : WD[p.getDay()]}<b>${p.getDate()}</b>${sky() ? (w ? `<span class="sg ${w.sign}">${icon(w.sign)}</span>` : `<span class="sg"></span>`) : ""}<small>${n ? n + "곳" : "·"}</small></button>`; }).join("");
+    $("#days").innerHTML = `<button data-soon class="all" aria-pressed="${isSoon()}">가까운<b>날</b></button>` + (ds.includes(sel) ? ds : [sel, ...ds]).map(d => { const n = count(d), p = parseDay(d), w = sign(d); return `<button data-day="${d}" class="${isOff(d) ? "off" : ""}" aria-pressed="${d === sel && !isSoon()}" aria-label="${dayText(d)}${w ? ", " + SIGN[w.sign] + ", 최고 " + w.hi + "도" : ""}, 빈자리 있는 코트 ${n}곳">${d === today() ? "오늘" : WD[p.getDay()]}<b>${p.getDate()}</b>${sky() ? (w ? `<span class="sg ${w.sign}">${icon(w.sign)}</span>` : `<span class="sg"></span>`) : ""}<small>${n ? n + "곳" : "·"}</small></button>`; }).join("");
     $("#days").scrollLeft = left;
   } else {
     const [y, m] = month.split("-").map(Number), t0 = today(), mk = k => ymd(new Date(y, m - 1 + k, 1)).slice(0, 7), max = ymd(new Date(new Date().getFullYear(), new Date().getMonth() + 2, 1)).slice(0, 7);
@@ -402,7 +412,7 @@ function pins() {
 function spread(h) {
   const b = L.latLngBounds(h.cs.map(c => { const s = spot(c); return [s.lat, s.lon]; }));
   if (map.getZoom() < 16 && b.getNorthEast().distanceTo(b.getSouthWest()) > 60) return look(b.getCenter(), Math.min(16, map.getZoom() + 2));
-  open(`이 자리 ${h.cs.length}곳`, h.cs.sort(order).map(c => head(c, { data: "choose" })).join(""));
+  open(`이 자리 ${h.cs.length}곳`, h.cs.sort(order).map(c => row(c, { data: "choose" })).join(""));
 }
 const near = () => wideScreen.matches ? 13 : 12;
 const covered = () => wideScreen.matches ? 0 : $("#panel").offsetHeight;
@@ -421,7 +431,7 @@ let openH = .9;
 const room = () => innerHeight - 64;
 function size(h) {
   openH = h; document.body.classList.toggle("full", h > .8); if (h <= .8) document.body.classList.remove("down"); $("#flip").innerHTML = h > .8 ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>지도 보기` : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>목록 보기`;
-  document.documentElement.style.setProperty("--open", Math.round(Math.min(room() - 112, Math.max($("#lawn").offsetHeight || 96, room() * h))) + "px"); }
+  document.documentElement.style.setProperty("--open", Math.round(Math.min(room() - (h > .8 && !document.body.classList.contains("seek") ? 0 : $("#top").offsetHeight + 12), Math.max($("#lawn").offsetHeight || 96, room() * (h > .8 ? 1 : h)))) + "px"); }
 { const g = $("#grip"); let y0 = 0, h0 = 0, moved = false;
   g.addEventListener("pointerdown", e => { y0 = e.clientY; h0 = $("#panel").offsetHeight; moved = false; g.setPointerCapture(e.pointerId); $("#panel").classList.add("drag"); });
   g.addEventListener("pointermove", e => { if (!g.hasPointerCapture(e.pointerId)) return; if (Math.abs(e.clientY - y0) > 4) moved = true; if (moved) size((h0 + y0 - e.clientY) / room()); });
@@ -511,8 +521,11 @@ document.addEventListener("click", e => {
   else if (has("plays")) playsSheet();
   else if (has("topic")) navigator.clipboard.writeText(d.topic).then(() => { markOn(d.c, d.topic); toast("이름을 복사했어요."); }, () => toast("복사하지 못했어요. 이름을 길게 눌러 복사해 주세요."));
   else if (has("star")) { prefs.fav = isFav(d.star) ? prefs.fav.filter(x => x !== d.star) : [...prefs.fav, d.star]; b.setAttribute("aria-pressed", isFav(d.star)); toast(isFav(d.star) ? "즐겨찾기에 넣었어요." : "즐겨찾기에서 뺐어요."); save(); }
-  else if (has("day")) { sel = d.day; month = sel.slice(0, 7); limit = 30; const from = calOpen; calOpen = false; draw(); const el = $(`[data-day="${sel}"]`); el?.focus({ preventScroll: true }); if (from && el) $("#days").scrollLeft = el.offsetLeft - $("#days").clientWidth / 2 + 26; }
+  else if (has("soon")) { soonView = true; quickAll = false; f.kind = ""; chosen = null; sel = today(); month = sel.slice(0, 7); $("#q").value = ""; remember(); draw(); $("#body").scrollTop = 0; }
+  else if (has("day")) { soonView = false; sel = d.day; month = sel.slice(0, 7); limit = 30; const from = calOpen; calOpen = false; draw(); const el = $(`[data-day="${sel}"]`); el?.focus({ preventScroll: true }); if (from && el) $("#days").scrollLeft = el.offsetLeft - $("#days").clientWidth / 2 + 26; }
   else if (has("month")) { month = d.month; draw(); }
+  else if (has("seek")) { const y = document.body.classList.toggle("seek"); if (!y) { $("#q").value = ""; draw(); } size(openH); if (y) $("#q").focus(); }
+  else if (has("mapview")) { chosen = null; document.body.classList.remove("seek"); size(.16); }
   else if (b.id === "calbtn") { calOpen = !calOpen; draw(); }
   else if (b.id === "base") locSheet();
   else if (b.id === "gps") locate();
