@@ -63,7 +63,7 @@ if (process.argv[1]?.endsWith("tick.mjs")) {
   // 앱에서 켠 알림. 비밀 값이 없으면 건너뛰고, Firebase가 멈춰도 빈자리 확인과 ntfy는 계속한다. 앱은 live.json의 push를 보고 켜기 버튼을 보여 준다
   let phone = old.push || null, tidied = old.tidied || "", guard = old.guard || "";
   if (process.env.FIREBASE_SERVICE_ACCOUNT) try {
-    const db = await connect(account(process.env.FIREBASE_SERVICE_ACCOUNT)), law = await readFile(new URL("../firebase/firestore.rules", import.meta.url), "utf8"), mark = db.project + " " + createHash("sha256").update(law).digest("hex").slice(0, 16);
+    const db = await connect(account(process.env.FIREBASE_SERVICE_ACCOUNT)), law = await readFile(new URL("../firebase/firestore.rules", import.meta.url), "utf8"), mark = db.project + " seoul " + createHash("sha256").update(law).digest("hex").slice(0, 16);
     // 보안 규칙이 바뀌었으면 먼저 올린다. 올리지 못하면 앱에 켜기 버튼을 보여 주지 않는다
     if (guard !== mark) { phone = null; await inSeoul(db); await release(db, law); guard = mark; console.log("보안 규칙을 올렸습니다."); }
     const keys = await vapidKeys(db); phone = { project: db.project, key: keys.pub };
