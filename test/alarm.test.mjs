@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict"; import { createECDH, createDecipheriv, createPublicKey, createVerify, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
-import { encrypt, newKeys, sendPush, vapid } from "../src/webpush.mjs"; import { alarm, HELLO, lettersFor, MAX_EACH, note, rulesOf, vapidKeys } from "../src/alarm.mjs"; import { account, connect, fields, plain, release } from "../src/firebase.mjs";
+import { encrypt, newKeys, sendPush, vapid } from "../src/webpush.mjs"; import { alarm, HELLO, lettersFor, MAX_EACH, note, rulesOf, vapidKeys } from "../src/alarm.mjs"; import { account, connect, fields, inSeoul, plain, release } from "../src/firebase.mjs";
 
 const un = s => Buffer.from(s, "base64url"), now = new Date("2026-12-25T03:00:00Z"), END = "https://fcm.googleapis.com/fcm/send/";
 const seat = (c, d, t) => ({ c, d, t, e: "", s: "open", free: 1, n: c + " 테니스장 A코트", u: "https://e.com/" + c });
@@ -53,4 +53,7 @@ test("서비스 계정 키를 확인하고 로그인한다", async () => {
 test("알림 글은 빠른 날부터, 예약 주소도 그 자리의 것", () => assert.deepEqual(note([{ ...seat("a", "2026-12-27", "10:00"), u: "https://e.com/2" }, { ...seat("a", "2026-12-26", "10:00"), u: "https://e.com/1" }]), { title: "a 테니스장 자리 났어요", message: "12/26(토) 10:00\n12/27(일) 10:00", url: "https://e.com/1" }));
 test("보안 규칙: 처음에는 새로 만들고 다음부터는 바꾼다", async () => {
   for (const have of [null, { name: "x" }]) { const log = []; await release({ project: "p", ask: async (u, m = "GET", b) => { log.push([m, u.split("/projects/p/")[1]]); if (m === "GET") return have; if (u.endsWith("/rulesets")) { assert.equal(b.source.files[0].content, "규칙"); return { name: "projects/p/rulesets/1" }; } assert.equal((b.release || b).rulesetName, "projects/p/rulesets/1"); } }, "규칙"); assert.deepEqual(log, [["POST", "rulesets"], ["GET", "releases/cloud.firestore"], have ? ["PATCH", "releases/cloud.firestore"] : ["POST", "releases"]]); }
+});
+test("데이터베이스가 서울에 있을 때만 켠다", async () => {
+  const at = d => inSeoul({ project: "p", ask: async () => d }); await at({ locationId: "asia-northeast3" }); await assert.rejects(at({ locationId: "nam5" }), /nam5/); await assert.rejects(at(null), /아직 없습니다/);
 });

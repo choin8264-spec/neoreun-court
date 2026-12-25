@@ -50,6 +50,11 @@ export async function connect(a, call = fetch) {
   };
 }
 
+// 처리방침에 서울에 보관한다고 적었으므로, 데이터베이스가 다른 곳에 있으면 켜지 않는다
+export async function inSeoul(db) {
+  const d = await db.ask(`https://firestore.googleapis.com/v1/projects/${db.project}/databases/(default)`); if (!d) throw new Error("Firestore 데이터베이스가 아직 없습니다.");
+  if (d.locationId !== "asia-northeast3") throw new Error(`Firestore 위치가 서울이 아닙니다(${d.locationId}). 지우고 asia-northeast3로 다시 만들어야 합니다.`);
+}
 // 보안 규칙 올리기. src/tick.mjs가 firebase/firestore.rules의 내용이 바뀌었을 때 부른다
 export async function release(db, content) {
   const api = "https://firebaserules.googleapis.com/v1/projects/" + db.project, name = `projects/${db.project}/releases/cloud.firestore`;
