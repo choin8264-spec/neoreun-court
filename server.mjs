@@ -2,18 +2,20 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { collect } from "./src/collect.mjs";
+import { weather } from "./src/weather.mjs";
 import { opened, feedOf } from "./src/diff.mjs";
 
 const PORT = +process.env.PORT || 8080, EVERY = Math.max(5, +process.env.REFRESH_MIN || 10) * 6e4;
-const FILES = { "/": ["index.html", "text/html"], "/style.css": ["style.css", "text/css"], "/app.js": ["app.js", "text/javascript"], "/when.js": ["when.js", "text/javascript"], "/courts.js": ["courts.js", "text/javascript"], "/geo.js": ["geo.js", "text/javascript"], "/map.js": ["map.js", "text/javascript"], "/map.json": ["map.json", "application/json"], "/leaflet.js": ["leaflet.js", "text/javascript"], "/leaflet.css": ["leaflet.css", "text/css"] };
-let live = {}, feed = { items: [] }, busy = false;
+const FILES = { "/": ["index.html", "text/html"], "/style.css": ["style.css", "text/css"], "/app.js": ["app.js", "text/javascript"], "/sky.js": ["sky.js", "text/javascript"], "/display-ko.woff2": ["display-ko.woff2", "font/woff2"], "/display-latin.woff2": ["display-latin.woff2", "font/woff2"], "/when.js": ["when.js", "text/javascript"], "/courts.js": ["courts.js", "text/javascript"], "/geo.js": ["geo.js", "text/javascript"], "/map.js": ["map.js", "text/javascript"], "/map.json": ["map.json", "application/json"], "/leaflet.js": ["leaflet.js", "text/javascript"], "/leaflet.css": ["leaflet.css", "text/css"] };
+let live = {}, feed = { items: [] }, sky = null, busy = false;
 async function refresh() { if (busy) return; busy = true; try { const next = await collect(), news = [];
   for (const k in next) { if (live[k]) news.push(...opened(live[k], next[k])); if (!next[k].ok && live[k]?.items.length) next[k] = { ...live[k], ok: false }; }
-  feed = feedOf(feed, news, new Date().toISOString()); live = next; } catch (e) { console.error(e.message); } finally { busy = false; } }
+  feed = feedOf(feed, news, new Date().toISOString()); live = next;
+  if (!sky || Date.now() - new Date(sky.at) > 55 * 6e4) sky = await weather(new Date()).catch(() => sky); } catch (e) { console.error(e.message); } finally { busy = false; } }
 
 createServer(async (req, res) => {
   const path = new URL(req.url, "http://x").pathname, send = (code, type, body) => { res.writeHead(code, { "content-type": type + "; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff" }); res.end(body); };
-  if (path === "/api/live") return send(200, "application/json", JSON.stringify({ live, feed: feed.items }));
+  if (path === "/api/live") return send(200, "application/json", JSON.stringify({ live, weather: sky, feed: feed.items }));
   const f = FILES[path]; if (!f) return send(404, "text/plain", "없는 페이지입니다");
   send(200, f[1], await readFile(new URL("public/" + f[0], import.meta.url)));
 }).listen(PORT, () => console.log(`너른코트: http://localhost:${PORT} (${EVERY / 6e4}분마다 갱신)`));

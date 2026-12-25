@@ -7,8 +7,16 @@
 - `public/` 화면. `main`에 올리면 GitHub Pages에 반영됩니다.
 - `data` 가지에는 가장 최근 자료 한 벌만 있습니다.
 
-## 휴대폰 알림
-코트마다 [ntfy](https://ntfy.sh) 주제가 하나씩 있습니다(`neoreun-court-코트번호`). 앱의 내 테니스 → 알림 받을 코트 고르기에서 구독합니다. 주제 이름이 공개라 다른 사람도 글을 보낼 수 있습니다. 사용자가 늘면 로그인한 서버만 보낼 수 있는 방식으로 바꾸세요.
+## 맞춤 알림
+코트마다 [ntfy](https://ntfy.sh) 주제가 있습니다. 전체는 `neoreun-court-코트번호`, 요일과 시간대를 고르면 `neoreun-court-gocheok-sat-am`처럼 뒤에 묶음이 붙습니다. 묶음은 `public/when.js`의 `slotKeys`(보내는 쪽)와 `ruleKeys`(받는 쪽)가 정합니다. 공휴일은 주말(`we`)에 들어갑니다. 앱의 내 테니스 → 맞춤 알림에서 고르고 구독합니다. 고른 내용은 그 휴대폰에만 저장됩니다.
+
+주제 이름이 공개라 다른 사람도 글을 보낼 수 있습니다. 사용자가 늘면 로그인한 서버만 보낼 수 있는 방식으로 바꾸세요. ntfy의 횟수 제한 때문에 한 번에 55개까지만 보냅니다(`MAX_PUSH`).
+
+## 날씨
+`src/weather.mjs`가 한 시간에 한 번 [Open-Meteo](https://open-meteo.com/) 예보(CC BY 4.0)를 받아 같은 자료 파일에 넣습니다. 칠 만한지 가르는 기준은 `public/sky.js`의 `judge`에 있습니다. 무료 사용은 비상업용만 됩니다. 광고를 붙이거나 돈을 받으면 유료 요금제나 기상청 자료로 바꾸세요.
+
+## 디자인
+제목 글꼴은 Hahmlet(OFL)에서 화면에 나오는 글자만 남긴 것입니다. 문구를 고친 뒤 `npm test`가 빠진 글자를 알리면 `tools/make-font.py`를 다시 실행하세요.
 
 ## 비밀 설정 (선택, Settings → Secrets and variables → Actions)
 | 이름 | 내용 |
