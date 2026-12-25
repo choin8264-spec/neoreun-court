@@ -22,7 +22,19 @@ function judge(o) {
   const snow = isSnow(o.c), rain = !snow && ((isWet(o.c) && o.p >= .1) || o.p >= .3 || o.r >= 70);
   const [lv, why] = snow ? ["bad", "눈"] : rain ? ["bad", "비"] : o.w >= 9 ? ["bad", "강풍"] : o.t <= -6 ? ["bad", "한파"] : o.t >= 34 ? ["bad", "폭염"]
     : o.wet ? ["ok", "젖은 코트"] : o.r >= 40 ? ["ok", "비 조금"] : o.w >= 6 ? ["ok", "바람"] : o.t <= 4 ? ["ok", "추위"] : o.t >= 30 ? ["ok", "더위"] : ["good", ""];
-  return { ...o, lv, why, icon: snow ? "snow" : rain ? "rain" : o.w >= 9 ? "wind" : o.c >= 3 ? "cloud" : o.h >= 18 || o.h < 7 ? "moon" : o.c === 2 ? "part" : "sun" };
+  return { ...o, lv, why, score: score(o, lv), icon: snow ? "snow" : rain ? "rain" : o.w >= 9 ? "wind" : o.c >= 3 ? "cloud" : o.h >= 18 || o.h < 7 ? "moon" : o.c === 2 ? "part" : "sun" };
+}
+// 테니스 지수(0~100): 기온 12~24도, 바람 2m/s 이하, 비 0%를 100점으로 두고 깎는다. 판단(lv)과 어긋나지 않게 칸을 나눈다: 좋음 70~, 보통 40~69, 나쁨 ~39
+const BAND = { good: [70, 100], ok: [40, 69], bad: [0, 39] };
+function score(o, lv) {
+  const cut = Math.max(0, 12 - o.t) * 2.6 + Math.max(0, o.t - 24) * 4.5 + Math.max(0, o.w - 2) * 5 + o.r * .35 + (o.wet ? 20 : 0) + (lv === "bad" ? 35 : 0);
+  return Math.round(Math.min(BAND[lv][1], Math.max(BAND[lv][0], 100 - cut)));
+}
+// 해 지는 시각(한국 시각). 1~2분 차이가 날 수 있는 간단한 계산
+function sunset(d, p) {
+  const [y, m, k] = d.split("-").map(Number), r = Math.PI / 180, n = (Date.UTC(y, m - 1, k) - Date.UTC(y, 0, 0)) / 864e5, b = 2 * Math.PI * (n - 81) / 364, eq = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b), dec = 23.45 * r * Math.sin(2 * Math.PI * (284 + n) / 365);
+  const w = Math.acos((Math.sin(-.833 * r) - Math.sin(p.lat * r) * Math.sin(dec)) / (Math.cos(p.lat * r) * Math.cos(dec))) / r, t = Math.round(720 + 4 * (135 - p.lon) - eq + 4 * w);
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 }
 // 한 자리의 시간 전체를 보고 가장 나쁜 때를 대표로 삼는다
 function span(wx, p, d, a, b) {
@@ -37,7 +49,7 @@ function day(wx, p, d, from = H0) {
   const good = run(2), best = good || run(1), src = best || hs, cnt = {};
   for (const o of src) if (o.why) cnt[o.why] = (cnt[o.why] || 0) + 1;
   const mid = src[Math.floor(src.length / 2)];
-  return { hs, lv: good ? "good" : best ? "ok" : "bad", a: best?.[0].h, b: best && best.at(-1).h + 1, all: best?.length === hs.length, why: Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x])[0] || "", lo: Math.min(...hs.map(o => o.t)), hi: Math.max(...hs.map(o => o.t)), r: Math.max(...hs.map(o => o.r)), w: Math.max(...hs.map(o => o.w)), icon: mid.icon, sign: signOf(hs) };
+  return { hs, score: Math.round(src.reduce((a, o) => a + o.score, 0) / src.length), lv: good ? "good" : best ? "ok" : "bad", a: best?.[0].h, b: best && best.at(-1).h + 1, all: best?.length === hs.length, why: Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x])[0] || "", lo: Math.min(...hs.map(o => o.t)), hi: Math.max(...hs.map(o => o.t)), r: Math.max(...hs.map(o => o.r)), w: Math.max(...hs.map(o => o.w)), icon: mid.icon, sign: signOf(hs) };
 }
 // 날짜 칸에 쓰는 하루 기호: 비나 눈이 2시간 이상이면 그것, 강풍이 4시간 이상이면 바람, 아니면 하늘 상태
 function signOf(hs) {
@@ -45,5 +57,5 @@ function signOf(hs) {
   const c = hs.map(o => Math.min(o.c, 3)).sort((a, b) => a - b)[Math.floor(hs.length / 2)]; return c >= 3 ? "cloud" : c === 2 ? "part" : "sun";
 }
 const title = (x, word) => x.lv === "bad" ? `${word}, 실내가 좋아요` : `${word} ${x.all ? "종일" : `${x.a}~${x.b}시`}, ${x.lv === "good" ? "치기 좋아요" : SAY[x.why] || "칠 만해요"}`;
-globalThis.SKY = { fresh, hour, judge, span, day, title };
+globalThis.SKY = { sunset, fresh, hour, judge, span, day, title };
 }

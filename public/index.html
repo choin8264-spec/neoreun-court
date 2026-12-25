@@ -6,7 +6,7 @@
 <title>너른코트</title>
 <meta name="description" content="빈 코트를 한눈에">
 <meta name="theme-color" content="#ffffff">
-<meta name="claude:search" content="서울·경기 테니스장의 빈자리를 지도와 목록에서 보고 예약 페이지로 바로 가는 앱. 코트, 요일, 시간대를 정하는 맞춤 알림, 실외에서 칠 만한 시간을 알려 주는 날씨, 이번 달 횟수와 연속 주를 보는 테니스 기록이 있다. 사진 같은 코트 그림과 흰 바탕, 검은 시간 버튼으로 만든 잡지 같은 화면. 테니스장 예약 도우미, 빈 코트 찾기, 테니스 지도, 테니스 일지.">
+<meta name="claude:search" content="서울·경기 테니스장의 빈자리를 지도와 목록에서 보고 예약 페이지로 바로 가는 앱. 코트, 요일, 시간대를 정하는 맞춤 알림, 실외에서 칠 만한 시간을 알려 주는 날씨, 이번 달 횟수와 연속 주를 보는 테니스 기록이 있다. 테니스 지수, 날짜 줄, 지역과 조건 버튼, 거리와 시간이 있는 코트 카드, 빈자리 수가 보이는 지도, 예약 오픈 달력이 있다. 테니스장 예약 도우미, 빈 코트 찾기, 테니스 지도, 테니스 일지.">
 <link rel="stylesheet" href="leaflet.css">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -14,39 +14,32 @@
 <h1 class="sr"></h1>
 <div id="map" role="application" aria-label="테니스장 지도"></div>
 <div id="aim" hidden aria-hidden="true"></div>
-<div id="top">
-  <div class="search">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.500 16.500 21 21"/></svg>
-    <input id="q" type="search" placeholder="코트 이름, 지역 검색" aria-label="코트 검색" autocomplete="off">
-    <button data-seek aria-label="검색 닫기">✕</button>
-  </div>
-  <div id="kinds" role="group" aria-label="코트 종류"></div>
-</div>
-<button id="here" hidden></button>
-<button id="gps" aria-label="내 위치"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+<div id="top"></div>
+<div id="tools"><button id="gps" aria-label="내 위치"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button><div><button data-zoom="1" aria-label="지도 확대">+</button><button data-zoom="-1" aria-label="지도 축소">−</button></div></div>
 <main id="panel">
-  <header id="lawn" class="lawn">
-    <button id="grip" aria-label="목록 크기 바꾸기"></button>
-    <div class="brand"><b>너른코트</b><button data-seek aria-label="코트 검색"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/></svg></button><button data-mapview aria-label="지도 보기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg></button></div>
-    <div class="lr"><button id="base" aria-haspopup="dialog"></button><a id="streak" href="#my"></a></div>
-    <button id="sky" aria-haspopup="dialog"></button>
-  </header>
+  <button id="grip" aria-label="목록 크기 바꾸기"></button>
+  <div id="sum"></div>
+  <header id="lawn"><b id="name"></b><button id="base" aria-haspopup="dialog"></button><a id="streak" href="#my"></a></header>
   <div id="body">
-    <div id="controls">
+    <div id="next"></div>
+    <button id="sky" aria-haspopup="dialog"></button>
+    <div id="slot"><div id="finder">
+      <div class="find">
+        <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.500 16.500 21 21"/></svg><input id="q" type="search" placeholder="코트 이름이나 동네" aria-label="코트 검색" autocomplete="off"><button id="clear" type="button" aria-label="검색 지우기" hidden>✕</button></label>
+        <button id="filter" data-filter><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>필터</span></button>
+      </div>
       <div class="where"><div id="days" role="group" aria-label="날짜 고르기"></div><button id="calbtn" aria-expanded="false" aria-controls="cal"></button></div>
       <div id="cal" hidden></div>
-      <div id="next"></div>
-      <div id="quick"></div>
-      <div id="io" role="group" aria-label="실내 실외"></div>
-      <div class="chips" id="chips"></div>
-    </div>
+      <div class="chips" id="regions" role="group" aria-label="지역"></div>
+      <div class="chips" id="conds" role="group" aria-label="조건"></div>
+    </div></div>
     <section id="view"></section>
   </div>
 </main>
-<button id="flip"></button>
 <div id="pickbar" hidden><p id="pickname"></p><button class="go" data-pickok>여기로 정하기</button><button class="go alt" data-pickno>취소</button></div>
 <nav id="tabs" aria-label="화면">
-  <a href="#find"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>코트 찾기</a>
+  <a href="#find"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M6 6q5 6 0 12M18 6q-5 6 0 12"/></svg>빈자리</a>
+  <a href="#map-view"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>지도</a>
   <a href="#schedule"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>오픈 일정</a>
   <a href="#my"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500"/></svg>내 테니스</a>
 </nav>

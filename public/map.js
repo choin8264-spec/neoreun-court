@@ -51,7 +51,7 @@ function paint(cv, co) {
   if (z > 11) line(D.r1, C.edge, 4 + w * 1.4); line(D.r1, C.motor, 1.4 + w * 1.4);
   g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
   for (const l of labels(z)) if (l.b[0] < ox + 256 && l.b[2] > ox && l.b[1] < oy + 256 && l.b[3] > oy) {
-    const x = l.x - ox, y = l.y - oy; g.font = `${l.bold ? 700 : 500} ${l.size}px Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+    const x = l.x - ox, y = l.y - oy; g.font = `${l.bold ? 700 : 500} ${l.size}px "Neoreun Sans", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
     g.strokeStyle = C.halo; g.lineWidth = 3; g.fillStyle = C.ink;
     if (l.st) { g.beginPath(); g.arc(x, y - 5, 3, 0, 7); g.stroke(); g.fill(); }
     g.strokeText(l.t, x, y + (l.st ? 7 : 0)); g.fillText(l.t, x, y + (l.st ? 7 : 0));
@@ -68,7 +68,7 @@ globalThis.MAP = {
     const base = new Base({ keepBuffer: 3, updateWhenZooming: false }).addTo(map);
     const again = () => { colors(); base.redraw(); };
     matchMedia("(prefers-color-scheme:dark)").addEventListener("change", again); new MutationObserver(again).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    this.ready = fetch("map.json").then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => { D = prepare(j); this.places = D.places; this.gus = D.guN; base.redraw(); document.fonts?.load('500 12px Pretendard', '역').then(() => base.redraw()).catch(() => {}); });
+    this.ready = fetch("map.json").then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => { D = prepare(j); this.places = D.places; this.gus = D.guN; base.redraw(); document.fonts?.load('500 12px "Neoreun Sans"', '역').then(() => base.redraw()).catch(() => {}); });
     this.ready.catch(() => { this.failed = true; });
     return map;
   },

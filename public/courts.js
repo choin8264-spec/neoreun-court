@@ -82,6 +82,13 @@ pub("시흥", "https://booking.naver.com/booking/6/bizes/1219139", "https://snus
 pub("성남", "https://res.isdc.co.kr/facilityList.do?facType=29", "https://res.isdc.co.kr/facilityList.do?facType=29", ["탄천", "양지", "황송", "희망대", "수내", "대원", "태평", "야탑", "구미", "정자동체육시설", "양지공원상부"].map((n, i) => ["sn-" + i, "성남 " + n + " 테니스장", { note: "보통 1인 1일 1회, 2시간까지." }]));
 pub("부천", "", "https://reserv.bucheon.go.kr/site/main/lending/lendingList?lending_inst_nm=tennis&inst_cate=01", [[205, "해그늘체육공원 테니스장 (인조잔디)", 0], [194, "해그늘체육공원 테니스장", 0], [116, "성주산체육공원 테니스장"], [193, "남부수자원 테니스장"], [192, "부천체육관 테니스장 (하드)"], [115, "부천종합운동장 테니스장"], [114, "소사배수지 테니스장"], [112, "원미 테니스장"], [111, "복사골 테니스장"], [195, "부천 실내테니스장", null, true], [188, "오정레포츠센터 테니스장"]].map(([s, n, p = null, ind = false]) => ["bc-" + s, n, { url: `https://reserv.bucheon.go.kr/site/main/lending/lendingDetail?lending_info_seq=${s}&inst_cate=01`, indoor: ind, price: p, priceText: p === 0 ? "무료" : "유료, 금액은 예약 페이지에서" }]));
 
+// 김포·군포: 빈자리는 운영 기관 허락 전이라 자동으로 읽지 않고, 공식 안내의 예약 규칙과 링크만 둔다 (2026년 12월 확인)
+pub("김포", "https://yeyak.guc.or.kr/fmcs/75", "https://yeyak.guc.or.kr/fmcs/75", [["gp-solter", "솔터 테니스장", { indoor: "both", courts: "실내 4면, 실외 8면", price: 10000, priceText: "2시간 실외 평일 10,000원·야간 20,000원, 주말 20,000원·야간 30,000원 / 실내 평일 50,000원·야간 60,000원, 주말 60,000원·야간 70,000원", phone: "031-996-8020", open: [{ type: "rolling", days: 7, time: "13:00", label: "일반 예약" }], note: "하루 2회, 4시간까지. 예약하고 1시간 안에 결제하지 않으면 취소됨.", parts: [
+  { t: "실내", in: true, courts: "4면", price: 50000, priceText: "2시간 평일 50,000원·야간 60,000원, 주말 60,000원·야간 70,000원" },
+  { t: "실외", in: false, courts: "8면", price: 10000, priceText: "2시간 평일 10,000원·야간 20,000원, 주말 20,000원·야간 30,000원" }] }]]);
+pub("김포", "https://www.gimpo.go.kr/reserve/webErntList.do?key=115", "https://www.gimpo.go.kr/reserve/webErntView.do?key=115&searchErntGroup=&searchErntNo=704", [["gp-pungnyeon", "풍년근린공원 테니스장", { courts: "2면", phone: "031-5186-4618", note: "김포시민만 예약. 매월 셋째 월요일 오전 10시에 다음 달 예약이 열림. 하루 1회 2시간, 한 달 4회까지." }]]);
+pub("군포", "https://www.gunpouc.or.kr/fmcs/17", "https://www.gunpouc.or.kr/fmcs/14", [["gunpo-plaza", "군포시민체육광장 테니스장", { courts: "하드 9면", price: 3000, priceText: "시간당 평일 3,000원 / 주말 5,000원, 조명 2,000~3,000원 별도 (관외 50% 할증)", phone: "031-390-7677", note: "산본로 267. 매월 1~3일에 다음 달 추첨 신청, 남은 자리는 이용 14일 전부터 전날까지 예약." }]]);
+
 // ── 사설: 대관 코트 (스매시 1시간 공개가 기준, 2026년 11월) ─────
 // 주소는 하루 단위 예약 안내인 /courts/번호 를 쓴다. /courts/yeondaegwan/번호 는 6개월 정기대관 상담이라 쓰지 않는다
 // [상품번호, 이름, 지역, [평일 최저, 평일 최고, 주말 최저, 주말 최고] (0은 그날 대관 없음), 실내 여부]

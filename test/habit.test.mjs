@@ -46,6 +46,12 @@ test("날씨가 없거나 멀거나 오래되면 아무것도 보이지 않는�
   const w = W(); assert.equal(SKY.hour(w, P, "2027-01-02", 10), null); assert.equal(SKY.hour(w, P, "2026-12-24", 10), null); assert.equal(SKY.hour(w, { lat: 35, lon: 129 }, "2026-12-25", 10), null); assert.equal(SKY.day(null, P, "2026-12-25"), null); assert.equal(SKY.hour(w, null, "2026-12-25", 10), null);
   assert.equal(SKY.fresh(w, +now + 3e5), true); assert.equal(SKY.fresh(w, +now + 13 * 36e5), false); assert.equal(SKY.fresh(null), false);
 });
+test("테니스 지수는 판단과 같은 칸에 있고, 일몰 시각은 실제와 2분 안쪽이다", () => {
+  const w = W({ "0-10": { r: 90, p: 2, c: 61 }, "1-12": { t: 2 }, "1-9": { t: -8 } }), s = (d, h) => SKY.hour(w, P, d, h).score;
+  assert.equal(s("2026-12-25", 14), 100); assert.ok(s("2026-12-25", 10) < 40); assert.ok(s("2026-12-26", 12) >= 40 && s("2026-12-26", 12) < 70); assert.ok(s("2026-12-26", 9) < 40);
+  // 서울 12월 25일 17:20, 6월 21일 19:57 무렵
+  const m = t => +t.slice(0, 2) * 60 + +t.slice(3); assert.ok(Math.abs(m(SKY.sunset("2026-12-25", { lat: 37.57, lon: 126.98 })) - m("17:20")) <= 2); assert.ok(Math.abs(m(SKY.sunset("2026-06-21", { lat: 37.57, lon: 126.98 })) - m("19:57")) <= 2);
+});
 test("날씨 받기: 모든 코트 근처에 지점이 있고, 이상한 응답은 버린다", async () => {
   const keys = points(), w = await weather(now, async u => { assert.equal(new URL(u).searchParams.get("latitude").split(",").length, keys.length); return JSON.stringify(keys.map(() => body())); });
   for (const [id, [lat, lon]] of Object.entries(GEO)) assert.ok(SKY.hour(w, { lat, lon }, "2026-12-26", 10), id);
