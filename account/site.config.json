@@ -1,0 +1,13 @@
+{
+  "operator": "",
+  "contact": "",
+  "effective": "",
+  "policyVersion": "1.0",
+  "nameRequired": false,
+  "firebase": {
+    "apiKey": "",
+    "authDomain": "",
+    "projectId": "",
+    "appId": ""
+  }
+}

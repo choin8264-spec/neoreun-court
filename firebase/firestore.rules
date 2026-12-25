@@ -1,0 +1,130 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function me() { return request.auth != null ? request.auth.uid : ''; }
+    function user(uid) { return /databases/$(db)/documents/users/$(uid); }
+    function hintId(d) { return hashing.sha256(d.name + '|' + d.nickname.lower()).toHexString().lower(); }
+    // 운영자는 콘솔에서 admins 모음에 자기 회원 번호로 문서를 만든 사람. 앱에서는 만들 수 없다
+    function admin() { return request.auth != null && exists(/databases/$(db)/documents/admins/$(request.auth.uid)); }
+    // 후기와 신고는 이메일 인증을 마치고 이용이 제한되지 않은 회원만
+    function member() { return request.auth != null && request.auth.token.email_verified == true && exists(user(me())) && !exists(/databases/$(db)/documents/banned/$(me())); }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // 앱 알림 구독. 문서 이름은 그 휴대폰만 아는 긴 무작위 글자라서 로그인 없이 고치고 지울 수 있다.
+    // 읽기는 아무도 못 하고, 보내는 쪽(src/alarm.mjs)만 서비스 계정으로 읽는다
+    match /push/{id} {
+      function valid(d) {
+        return d.keys().hasOnly(['endpoint', 'p256dh', 'auth', 'courts', 'rules', 'hi', 'at'])
+          && d.keys().hasAll(['endpoint', 'p256dh', 'auth', 'courts', 'rules', 'hi', 'at'])
+          && d.endpoint is string && d.endpoint.size() <= 1000
+          && d.endpoint.matches('^https://(fcm[.]googleapis[.]com|updates[.]push[.]services[.]mozilla[.]com|([a-z0-9-]+[.])?push[.]apple[.]com|[a-z0-9-]+[.]notify[.]windows[.]com)/.*$')
+          && d.p256dh is string && d.p256dh.matches('^[A-Za-z0-9_-]{87}$')
+          && d.auth is string && d.auth.matches('^[A-Za-z0-9_-]{22}$')
+          && d.courts is list && d.courts.size() <= 30
+          && d.rules is string && d.rules.size() <= 6000
+          && d.hi is bool && d.at == request.time;
+      }
+      allow create, update: if id.matches('^[A-Za-z0-9_-]{43}$') && valid(request.resource.data);
+      allow delete: if id.matches('^[A-Za-z0-9_-]{43}$');
+    }
+    // 회원 정보: 본인만. 닉네임과 아이디 찾기 자료가 함께 맞아야 저장된다
+    match /users/{uid} {
+      function valid(d) {
+        return d.keys().hasOnly(['name', 'nameConsentAt', 'nickname', 'address', 'addressConsentAt', 'createdAt', 'termsAt', 'policy', 'over14'])
+          && (!('name' in d) || (d.name is string && d.name.size() >= 1 && d.name.size() <= 30 && !d.name.matches('.*[|].*')))
+          && (!('nameConsentAt' in d) || ('name' in d && d.nameConsentAt is timestamp))
+          && d.nickname is string && d.nickname.matches('^[가-힣A-Za-z0-9_]{2,12}$')
+          && (('address' in d) == ('addressConsentAt' in d))
+          && (!('address' in d) || (d.address is string && d.address.size() >= 1 && d.address.size() <= 100 && d.addressConsentAt is timestamp))
+          && d.policy is string && d.policy.size() <= 20 && d.over14 == true
+          && getAfter(/databases/$(db)/documents/nicknames/$(d.nickname.lower())).data.uid == uid
+          && (!('name' in d) || getAfter(/databases/$(db)/documents/idhints/$(hintId(d))).data.uid == uid);
+      }
+      allow get, delete: if me() == uid;
+      allow create: if me() == uid && valid(request.resource.data)
+        && request.resource.data.createdAt == request.time && request.resource.data.termsAt == request.time;
+      allow update: if me() == uid && valid(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.over14 == resource.data.over14;
+    }
+    // 닉네임 중복 확인: 하나씩 볼 수는 있고 목록은 볼 수 없다
+    match /nicknames/{nick} {
+      allow get: if true;
+      allow create, update: if me() != '' && (resource == null || resource.data.uid == me())
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == me()
+        && getAfter(user(me())).data.nickname.lower() == nick;
+      allow delete: if me() != '' && resource.data.uid == me()
+        && (!existsAfter(user(me())) || getAfter(user(me())).data.nickname.lower() != nick);
+    }
+    // 아이디 찾기: 이름과 닉네임을 모두 알아야 가린 이메일이 나온다
+    match /idhints/{id} {
+      allow get: if true;
+      allow create, update: if me() != '' && (resource == null || resource.data.uid == me())
+        && request.resource.data.keys().hasOnly(['uid', 'hint']) && request.resource.data.uid == me()
+        && request.resource.data.hint is string && request.resource.data.hint.size() <= 120 && request.resource.data.hint.matches('^.{1,2}[*]{3}@.+$')
+        && hintId(getAfter(user(me())).data) == id;
+      allow delete: if me() != '' && resource.data.uid == me()
+        && (!existsAfter(user(me())) || !('name' in getAfter(user(me())).data) || hintId(getAfter(user(me())).data) != id);
+    }
+
+    // 후기: 한 사람이 코트마다 하나. 문서 이름은 코트_회원번호
+    match /reviews/{id} {
+      function valid(d) {
+        return id == d.c + '_' + d.uid && d.uid == me()
+          && d.keys().hasOnly(['c', 'uid', 'nick', 'stars', 'text', 'at', 'flags', 'hidden', 'checked'])
+          && d.c is string && d.c.size() >= 1 && d.c.size() <= 60
+          && d.nick == getAfter(user(me())).data.nickname
+          && d.stars is int && d.stars >= 1 && d.stars <= 5
+          && d.text is string && d.text.size() <= 500 && d.at == request.time;
+      }
+      allow get: if resource == null || resource.data.hidden == false || resource.data.uid == me() || admin();
+      allow list: if resource.data.hidden == false || resource.data.uid == me() || admin();
+      allow create: if member() && valid(request.resource.data) && request.resource.data.flags == 0 && request.resource.data.hidden == false && request.resource.data.checked == false;
+      allow update: if (member() && resource.data.uid == me() && valid(request.resource.data) && changed().hasOnly(['stars', 'text', 'at', 'nick']))
+        || (me() != '' && resource.data.uid == me() && changed().hasOnly(['nick']) && request.resource.data.nick == getAfter(user(me())).data.nickname)
+        || flagging('reviews', id) || (admin() && changed().hasOnly(['flags', 'hidden', 'checked']));
+      allow delete: if resource.data.uid == me() || admin();
+    }
+    // 신고 한 건마다 수가 하나 늘고, 세 건이면 운영자가 볼 때까지 가린다. 운영자가 괜찮다고 본 글(checked)은 다시 가려지지 않는다
+    function flagging(kind, id) {
+      let was = resource.data; let now = request.resource.data; let slip = /databases/$(db)/documents/reports/$(kind + '_' + id + '_' + me());
+      return member() && was.uid != me() && changed().hasOnly(['flags', 'hidden']) && now.flags == was.flags + 1
+        && now.hidden == (was.hidden || (now.flags >= 3 && was.checked == false)) && !exists(slip) && existsAfter(slip);
+    }
+    match /reports/{id} {
+      allow read: if admin() || (me() != '' && resource.data.uid == me());
+      allow create: if member() && request.resource.data.keys().hasOnly(['kind', 'target', 'uid', 'why', 'at'])
+        && request.resource.data.kind in ['reviews', 'photos'] && request.resource.data.uid == me() && request.resource.data.at == request.time
+        && request.resource.data.why in ['ad', 'abuse', 'false', 'face', 'mine', 'etc']
+        && request.resource.data.target is string && id == request.resource.data.kind + '_' + request.resource.data.target + '_' + me()
+        && getAfter(/databases/$(db)/documents/$(request.resource.data.kind)/$(request.resource.data.target)).data.flags == get(/databases/$(db)/documents/$(request.resource.data.kind)/$(request.resource.data.target)).data.flags + 1;
+      allow delete: if admin() || (me() != '' && resource.data.uid == me());
+    }
+    // 사진: 후기마다 세 장까지(문서 이름 끝이 0, 1, 2). 운영자가 확인하기 전에는 올린 사람과 운영자만 본다
+    match /photos/{id} {
+      function review() { return /databases/$(db)/documents/reviews/$(request.resource.data.c + '_' + me()); }
+      allow read: if resource.data.hidden == false || resource.data.uid == me() || admin();
+      allow create: if member() && request.resource.data.keys().hasOnly(['c', 'uid', 'data', 'w', 'h', 'at', 'wait', 'flags', 'hidden', 'checked'])
+        && request.resource.data.uid == me() && request.resource.data.c is string && id.matches('^.+_[012]$') && id[0:id.size() - 2] == request.resource.data.c + '_' + me() && existsAfter(review())
+        && request.resource.data.data is bytes && request.resource.data.data.size() <= 300000
+        && request.resource.data.w is int && request.resource.data.h is int && request.resource.data.at == request.time
+        && request.resource.data.wait == true && request.resource.data.hidden == true && request.resource.data.flags == 0 && request.resource.data.checked == false
+        && existsAfter(/databases/$(db)/documents/thumbs/$(id));
+      allow update: if flagging('photos', id) || (admin() && changed().hasOnly(['flags', 'hidden', 'checked', 'wait']));
+      allow delete: if resource.data.uid == me() || admin();
+    }
+    // 목록 카드에 쓰는 작은 사진. 보이고 가려지는 것은 늘 원래 사진을 따른다
+    match /thumbs/{id} {
+      function photo() { return /databases/$(db)/documents/photos/$(id); }
+      allow read: if resource.data.hidden == false || resource.data.uid == me() || admin();
+      allow create: if member() && request.resource.data.keys().hasOnly(['c', 'uid', 'data', 'at', 'hidden']) && request.resource.data.uid == me()
+        && request.resource.data.data is bytes && request.resource.data.data.size() <= 40000 && request.resource.data.hidden == true && request.resource.data.at == request.time
+        && !exists(photo()) && getAfter(photo()).data.c == request.resource.data.c && getAfter(photo()).data.uid == me();
+      allow update: if me() != '' && changed().hasOnly(['hidden']) && request.resource.data.hidden == getAfter(photo()).data.hidden;
+      allow delete: if resource.data.uid == me() || admin();
+    }
+    match /admins/{uid} { allow get: if me() == uid; }
+    match /banned/{uid} { allow get: if me() == uid; allow read, create, delete: if admin(); }
+    // server/ 아래(알림 서명 열쇠)를 포함해 여기에 없는 것은 모두 막힌다
+  }
+}

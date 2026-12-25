@@ -18,7 +18,7 @@ export function wanted(items, prefs, now) {
 export function feedOf(old, items, at) {
   const fresh = items.map(({ c, n, place, area, free, d, t, e, from, to, u }) => Object.fromEntries(Object.entries({ c, n, place, area, free, d, t, e, from, to, u, at }).filter(([, v]) => v)));
   const seen = new Set(fresh.map(key)), limit = new Date(new Date(at) - 7 * 864e5).toISOString();
-  return { items: [...fresh, ...(old?.items || []).filter(x => !seen.has(key(x)) && x.at > limit)].slice(0, 60) };
+  return { items: [...fresh, ...(old?.items || []).filter(x => !seen.has(key(x)) && x.at > limit)].slice(0, 200) };
 }
 if (process.argv[1]?.endsWith("diff.mjs")) {
   const [, , a, b, pf, ff] = process.argv, J = async p => { try { return JSON.parse(await readFile(p, "utf8")); } catch { return null; } };

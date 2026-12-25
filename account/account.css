@@ -1,0 +1,17 @@
+.locked :is(#map,#top,#panel,#tabs,#gps,#here,#aim,#pickbar,#ask){visibility:hidden}
+#acc{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto}
+#acc .accin{max-width:440px;margin:0 auto;padding:32px 20px 40px}
+#acc h1{font-size:26px;line-height:1.3;margin:20px 0 4px;letter-spacing:-.02em}
+.acctop{display:flex;align-items:center;justify-content:space-between}.brand{display:flex;align-items:center;gap:8px;margin:0;font-weight:800;color:var(--clay)}.brand i{width:16px;height:16px;border-radius:50%;background:var(--ball);box-shadow:inset 0 0 0 1px #0b102426}
+.lead{margin:0 0 4px;color:var(--dim);font-size:15px}.wait{text-align:center;padding-top:40vh;color:var(--dim)}
+#acc form{margin-top:20px;gap:16px}#accsheet .accin{padding:6px 16px 28px}#accsheet form{margin-top:12px;gap:16px}
+:is(#acc,#accsheet) label{font-weight:600}:is(#acc,#accsheet) label input{font-weight:400}:is(#acc,#accsheet) label small{font-weight:400;font-size:13px;color:var(--dim)}label em{font-style:normal;font-weight:500;font-size:13px;color:var(--dim)}
+:is(#acc,#accsheet) .ck{font-weight:400;gap:10px;font-size:15px}.ck b{font-weight:700}
+#acc fieldset{border:0;margin:0;padding:12px 16px;border-radius:16px;background:var(--soft)}#acc legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+details{font-size:14px}summary{cursor:pointer;min-height:44px;line-height:44px;color:var(--clay);font-weight:600}details dl{font-size:14px;margin:0 0 8px}
+.see{font-size:14px;color:var(--dim);margin:4px 0}:is(#acc,#accsheet) a{color:var(--clay)}
+.err{margin:0;color:light-dark(#c42531,#ff9298);font-size:15px;font-weight:600}.err:empty{display:none}
+.links{display:flex;justify-content:center;gap:20px;margin-top:12px}.join{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}.join p{margin:0 0 8px;text-align:center;font-size:15px;color:var(--dim)}.join .go{width:100%}
+.go:disabled{opacity:.55}.go.bad{background:light-dark(#c42531,#ff9298);color:light-dark(#fff,#2a0c0e)}
+#acc footer{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:32px;font-size:13px;color:var(--dim)}#accsheet dl{margin:4px 0 12px}
+.use{font-size:14px;color:var(--dim)}.use p{margin:4px 0}.use b{color:var(--ink)}
