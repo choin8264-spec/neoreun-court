@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test test/*.test.mjs",
-    "test:firebase": "npx -y firebase-tools@15 emulators:exec --project demo-neoreun \"node --test test/firebase/*.test.mjs\""
+    "test:firebase": "npx -y firebase-tools@15 emulators:exec --project demo-neoreun \"node --test --test-concurrency=1 test/firebase/*.test.mjs\""
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
