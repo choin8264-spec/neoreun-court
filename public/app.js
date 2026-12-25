@@ -220,9 +220,19 @@ const V = {
 };
 // 즐겨찾기한 코트마다 어디까지 알 수 있는지. 취소 자리는 날짜별 현황을 공개하는 곳만 알 수 있다
 const watch = c => cover(c, today()) ? "취소 자리까지 확인" : live.gmuc && c.id === "gm-city" ? "빈 날짜까지 확인" : (live.seoul?.items || []).some(x => x.c === c.id) ? "접수가 열리는 것만 확인" : "자동 확인 안 됨";
-// 공개 주소에서만: 고른 코트를 휴대폰 알림 설정에 붙여 넣을 글로 만든다
-const alertText = () => JSON.stringify({ fav: prefs.fav, ...(prefs.cond.on ? { cond: prefs.cond } : {}) });
-const alertBox = () => document.querySelector('meta[name="baro:data"]') ? `<div class="box"><p><strong>휴대폰 알림</strong></p><p>코트를 즐겨찾기한 뒤 설정을 복사해 GitHub 저장소의 ALERTS에 붙여 넣으면, 그 코트에 자리가 났을 때 알림이 와요.</p><button class="go alt wide" data-alerts>알림 설정 복사</button></div>` : "";
+// 공개 주소에서만: 코트마다 있는 ntfy 주제를 각자 구독한다. topicOf는 src/tick.mjs와 같아야 한다
+const topicOf = id => "neoreun-court-" + id;
+const canAlert = c => /^[-\w]{1,40}$/.test(c.id) && watch(c) !== "자동 확인 안 됨";
+const alertBox = () => document.querySelector('meta[name="baro:data"]') ? `<div class="box"><p><strong>휴대폰 알림</strong></p><p>자주 가는 코트를 고르면 새 자리가 났을 때 휴대폰으로 알려 드려요. 10분마다 확인하고, 밤 11시부터 아침 7시까지는 보내지 않아요.</p><button class="go wide" data-alerts>알림 받을 코트 고르기</button></div>` : "";
+function alertsSheet() {
+  const row = (id, name, sub) => `<div class="line"><div><h3>${esc(name)}</h3><p>${esc(sub)}</p></div><button class="go alt" data-alert="${esc(id)}" aria-label="${esc(name)} 알림 받기">알림 받기</button></div>`;
+  const list = [...courts().values()].filter(canAlert).sort((a, b) => isFav(b.id) - isFav(a.id) || order(a, b));
+  open("알림 받을 코트", `<p class="sub">즐겨찾기한 코트가 먼저 나와요. 여기에 없는 코트는 앱이 자동으로 확인할 수 없는 곳이에요.</p>${list.map(c => row(c.id, c.name, (isFav(c.id) ? "즐겨찾기 · " : "") + watch(c))).join("") || `<p class="sub">아직 확인한 자료가 없어요. 잠시 뒤에 다시 열어 주세요.</p>`}${row("test", "시험 알림", "휴대폰 연결을 확인할 때만 써요")}`);
+}
+function alertSheet(id) {
+  const name = id === "test" ? "시험 알림" : courts().get(id)?.name || id, t = topicOf(id), android = /Android/i.test(navigator.userAgent);
+  open(name + " 알림", `<p class="sub">무료 앱 ntfy로 알림이 와요. 회원가입은 필요 없어요.</p><h3>1. ntfy 앱 설치</h3><div class="acts">${android ? go("https://play.google.com/store/apps/details?id=io.heckel.ntfy", "Play 스토어", "alt") : go("https://apps.apple.com/us/app/ntfy/id1625396347", "App Store", "alt")}</div><h3>2. 이 코트 구독</h3>${android ? `<a class="go wide" href="ntfy://ntfy.sh/${esc(t)}?display=${encodeURIComponent(name)}">ntfy에서 알림 켜기</a><p class="sub">열리지 않으면 아래 이름을 복사해 ntfy의 + 버튼에서 넣어 주세요.</p>` : `<p class="sub">이름을 복사한 뒤 ntfy 앱에서 +를 누르고 붙여 넣어 구독하세요.</p>`}<div class="line"><div><h3>${esc(t)}</h3></div><button class="go alt" data-topic="${esc(t)}">이름 복사</button></div><p class="sub">그만 받으려면 ntfy 앱에서 이 이름을 지우세요. 누구나 보낼 수 있는 공개 알림이라, 돈이나 개인정보를 요구하는 알림은 무시하세요.</p><button class="txt" data-alerts>다른 코트 고르기</button>`);
+}
 const anyFilter = () => f.kind || f.io || f.fav || f.mine || f.openOnly || f.am || f.pm || f.eve || f.areas.length || f.priced || $("#q").value;
 const tab = () => V[location.hash.slice(1)] ? location.hash.slice(1) : "find";
 
@@ -370,7 +380,9 @@ document.addEventListener("click", e => {
   const d = b.dataset, has = k => k in d;
   if (has("close")) sheet.close();
   else if (b.closest("[data-pick]")) { const g = b.closest("[data-pick]"), on = b.getAttribute("aria-pressed") === "true"; if (g.dataset.pick === "sort") g.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", !on || g.dataset.pick === "sort"); }
-  else if (has("alerts")) navigator.clipboard.writeText(alertText()).then(() => toast("알림 설정을 복사했어요."), () => toast("복사하지 못했어요. 다시 눌러 주세요."));
+  else if (has("alerts")) alertsSheet();
+  else if (has("alert")) alertSheet(d.alert);
+  else if (has("topic")) navigator.clipboard.writeText(d.topic).then(() => toast("이름을 복사했어요."), () => toast("복사하지 못했어요. 이름을 길게 눌러 복사해 주세요."));
   else if (has("star")) { prefs.fav = isFav(d.star) ? prefs.fav.filter(x => x !== d.star) : [...prefs.fav, d.star]; b.setAttribute("aria-pressed", isFav(d.star)); toast(isFav(d.star) ? "즐겨찾기에 넣었어요." : "즐겨찾기에서 뺐어요."); save(); }
   else if (has("day")) { sel = d.day; month = sel.slice(0, 7); limit = 30; const from = calOpen; calOpen = false; draw(); const el = $(`[data-day="${sel}"]`); el?.focus({ preventScroll: true }); if (from && el) $("#days").scrollLeft = el.offsetLeft - $("#days").clientWidth / 2 + 26; }
   else if (has("month")) { month = d.month; draw(); }
