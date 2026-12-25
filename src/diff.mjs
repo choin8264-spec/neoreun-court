@@ -10,9 +10,10 @@ export function opened(prev, next) {
   // 날짜가 하루 밀려 달력 끝에 새 날이 생긴 것은 취소표가 아니므로 제외. until이 있으면 다 찬 코트의 첫 취소 자리도 잡는다
   return next.items.filter(x => x.s === "open" && !had.has(key(x)) && !(x.d && x.d > last));
 }
+// 맞춤 알림을 정한 코트는 그 요일과 시간만, 정하지 않은 즐겨찾기는 전부
 export function wanted(items, prefs, now) {
   const c = prefs.cond;
-  return items.filter(x => (prefs.fav || []).includes(x.c) || (c?.on && WHEN.condMatch(x, c, now)));
+  return items.filter(x => (prefs.alerts?.[x.c] ? WHEN.ruleMatch(x, prefs.alerts[x.c], now) : (prefs.fav || []).includes(x.c)) || (c?.on && WHEN.condMatch(x, c, now)));
 }
 export function feedOf(old, items, at) {
   const fresh = items.map(({ c, n, place, area, free, d, t, e, from, to, u }) => Object.fromEntries(Object.entries({ c, n, place, area, free, d, t, e, from, to, u, at }).filter(([, v]) => v)));

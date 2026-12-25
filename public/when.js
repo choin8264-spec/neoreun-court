@@ -49,5 +49,32 @@ function condOnDate(it, d, cond) {
 const nextDays = (n, now = new Date()) => Array.from({ length: n }, (_, i) => ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)));
 const condMatch = (it, cond, now) => nextDays(31, now).some(d => condOnDate(it, d, cond));
 const courtNo = n => { const m = n.match(/([A-Z])\s*(?:코트|면)/) || n.match(/테니스장\s*([A-Z])\s*$/); if (m) return m[1]; const k = n.match(/(\d+)\s*번?\s*(?:코트|면)/) || n.match(/테니스장\s*(\d+)\s*번?/); return k ? k[1] + "번" : ""; };
-globalThis.WHEN = { TIMES, condOnDate, condMatch, nextDays, courtNo, ymd, parseDay, isOff, dayFits, hours, onDate, openFor };
+
+// ── 맞춤 알림: 코트마다 { days:[0..6], times:["am","pm","eve"] }. 빈 배열은 상관없음 ──
+// 자리 하나가 들어가는 묶음과 규칙이 고른 묶음이 하나라도 겹치면 맞는 자리다.
+// 휴대폰 알림의 주제 이름도 같은 묶음으로 만들어 앱과 src/tick.mjs가 어긋나지 않는다. 공휴일은 주말 묶음(we)에 들어간다
+const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"], BANDS = ["am", "pm", "eve"];
+const bandOf = t => !t ? "day" : +t.slice(0, 2) < 12 ? "am" : +t.slice(0, 2) < 18 ? "pm" : "eve";
+const slotKeys = it => it.d ? ["all", ...[isOff(it.d) ? "we" : "wd", DAYS[parseDay(it.d).getDay()]].map(k => k + "-" + bandOf(it.t))] : ["all"];
+function ruleKeys(r, timed = true) {
+  const every = !r.days?.length || r.days.length === 7, allDay = !timed || !r.times?.length || r.times.length === 3;
+  if (every && allDay) return ["all"];
+  const has = (...ds) => every || ds.every(d => r.days.includes(d)), wd = has(1, 2, 3, 4, 5), we = has(6, 0);
+  const ds = [...(wd ? ["wd"] : []), ...(we ? ["we"] : []), ...[1, 2, 3, 4, 5, 6, 0].filter(d => !every && r.days.includes(d) && !(d % 6 ? wd : we)).map(d => DAYS[d])];
+  return ds.flatMap(d => (!timed ? ["day"] : allDay ? BANDS : BANDS.filter(b => r.times.includes(b))).map(b => d + "-" + b));
+}
+// 날짜가 정해지지 않은 접수(서울시)는 제목과 이용기간으로 본다
+const ruleMatch = (it, r, now) => it.d ? ruleKeys(r, !!it.t).some(k => slotKeys(it).includes(k)) : condMatch(it, { days: r.days || [], times: r.times || [] }, now);
+// 주제 이름에는 영문, 숫자, -, _만 64자까지 쓸 수 있다
+const topicOf = (c, key = "all") => /^[-\w]{1,40}$/.test(c) ? "neoreun-court-" + c + (key === "all" ? "" : "-" + key) : "";
+
+// ── 테니스 기록: 한 주는 월요일부터. 이번 주에 아직 안 쳤어도 지난주까지의 연속은 이어진다 ──
+const weekOf = d => { const p = parseDay(d); return ymd(new Date(p.getFullYear(), p.getMonth(), p.getDate() - (p.getDay() + 6) % 7)); };
+const lastWeeks = (n, now = new Date()) => { const p = parseDay(weekOf(ymd(now))); return Array.from({ length: n }, (_, i) => ymd(new Date(p.getFullYear(), p.getMonth(), p.getDate() - 7 * (n - 1 - i)))); };
+function streak(dates, now = new Date()) {
+  const had = new Set(dates.map(weekOf)), ws = lastWeeks(600, now).reverse(), thisWeek = had.has(ws[0]); let n = 0;
+  for (let i = thisWeek ? 0 : 1; had.has(ws[i]); i++) n++;
+  return { n, thisWeek };
+}
+globalThis.WHEN = { bandOf, slotKeys, ruleKeys, ruleMatch, topicOf, weekOf, lastWeeks, streak, TIMES, condOnDate, condMatch, nextDays, courtNo, ymd, parseDay, isOff, dayFits, hours, onDate, openFor };
 }
