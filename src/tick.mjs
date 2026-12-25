@@ -8,6 +8,7 @@ import { collect } from "./collect.mjs";
 import { opened, feedOf } from "./diff.mjs"; // public/when.js(WHEN)도 함께 불러온다
 import { weather } from "./weather.mjs";
 import { requests } from "./requests.mjs";
+import { keep } from "./record.mjs";
 import { alarm, forget, note, vapidKeys } from "./alarm.mjs";
 import { account, connect, inSeoul, release } from "./firebase.mjs";
 
@@ -54,6 +55,9 @@ if (process.argv[1]?.endsWith("tick.mjs")) {
   if (TEST_PUSH === "true") console.log(await push([TEST], NTFY_TOKEN) ? "::warning::시험 알림을 보내지 못했습니다." : "시험 알림을 보냈습니다.");
   const next = await collect(); if (!SEOUL_API_KEY) delete next.seoul;
   const { live, news } = merge(old.live || {}, next, now);
+  // 취소 자리 예보에 쓸 기록. 켠 기관만, 이번에 읽은 결과로만 쌓는다. 실패해도 빈자리 확인은 계속한다
+  let odds = {};
+  try { odds = await keep(process.env.RECORD_FILE, process.env.RECORD_STATE, old, next, live, now); } catch (e) { console.log("::warning::취소 자리 기록을 쌓지 못함: " + e.message); }
   // 날씨는 한 시간에 한 번만 새로 받는다. 받지 못하면 이전 예보를 남기고, 오래된 예보는 앱이 숨긴다
   let sky = old.weather || null;
   if (!sky || now - new Date(sky.at) > 55 * 6e4) try { sky = await weather(now); console.log("날씨", Object.keys(sky.pts).length + "곳"); } catch (e) { console.log("::warning::날씨를 받지 못함: " + e.message); }
@@ -71,7 +75,7 @@ if (process.argv[1]?.endsWith("tick.mjs")) {
     if (tidied !== now.toISOString().slice(0, 10)) { await forget(db, now); tidied = now.toISOString().slice(0, 10); }
   } catch (e) { console.log("::warning::앱 알림을 보내지 못함: " + e.message); } else phone = null;
   await mkdir(dir, { recursive: true });
-  await writeFile(file, JSON.stringify({ at: now.toISOString(), live, weather: sky, asked, push: phone, tidied, guard, feed: feedOf({ items: old.feed || [] }, news, now.toISOString()).items }));
+  await writeFile(file, JSON.stringify({ at: now.toISOString(), live, weather: sky, asked, push: phone, tidied, guard, odds, feed: feedOf({ items: old.feed || [] }, news, now.toISOString()).items }));
   for (const [k, v] of Object.entries(live)) console.log(k, v.ok ? v.items.length + "건" : "::warning::" + k + " 읽지 못함: " + v.err);
   if (news.length && !quiet(now)) { const all = messages(news), failed = await push(all.slice(0, MAX_PUSH), NTFY_TOKEN); if (all.length > MAX_PUSH) console.log(`::warning::한 번에 보낼 수 있는 수를 넘어 알림 ${all.length - MAX_PUSH}개를 뺐습니다.`); if (failed) console.log("::warning::알림 " + failed + "개를 보내지 못했습니다."); }
   if (!Object.values(live).some(v => v.ok)) process.exitCode = 1;

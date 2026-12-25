@@ -5,7 +5,7 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 src = sys.argv[1]
 ks = {bytes([a, b]).decode("euc-kr") for a in range(0xB0, 0xC9) for b in range(0xA1, 0xFF)}
-text = "".join(open("public/" + f, encoding="utf8").read() for f in ("app.js", "alerts.js", "sky.js", "index.html", "courts.js"))
+text = "".join(open("public/" + f, encoding="utf8").read() for f in ("app.js", "alerts.js", "odds.js", "sky.js", "index.html", "courts.js"))
 ko = "".join(sorted(ks | set(re.findall("[가-힣]", text))))
 open("tools/font-chars.txt", "w", encoding="utf8").write(ko)
 for name, weight in (("Medium", 500), ("Bold", 700), ("ExtraBold", 800)):
