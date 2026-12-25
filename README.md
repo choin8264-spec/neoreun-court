@@ -21,6 +21,12 @@
 ## 코트 요청
 앱의 "찾으시는 코트가 없나요?"로 보낸 글은 10분 확인 때 이 저장소의 [이슈](../../issues)로 옮겨집니다(`src/requests.mjs`). 바로 받고 싶으면 ntfy에서 `neoreun-court-requests`를 구독하세요. 누구나 보낼 수 있으니 이름과 주소를 확인한 뒤 `public/courts.js`에 넣으세요.
 
+## 10분마다 실행
+GitHub 예약 실행은 자주 늦거나 빠져서, cron-job.org가 오전 6시부터 다음 날 오전 1시까지 10분마다 이 저장소의 "빈자리 확인"을 부릅니다. 이 저장소의 Actions 쓰기 권한만 있는 GitHub 키를 쓰고, 키는 cron-job.org에만 둡니다. 키가 만료되면 새로 만들어 바꿔 넣으세요.
+
+    POST https://api.github.com/repos/choin8264-spec/neoreun-court/actions/workflows/check.yml/dispatches
+    {"ref":"main","inputs":{"test":"false"}}
+
 ## 비밀 설정 (선택, Settings → Secrets and variables → Actions)
 | 이름 | 내용 |
 | --- | --- |

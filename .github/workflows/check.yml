@@ -1,9 +1,15 @@
 name: 빈자리 확인
 on:
   schedule:
-    # 한국 시각 오전 6시부터 다음 날 오전 1시까지 10분마다 (시각은 UTC로 적는다)
-    - cron: "3-59/10 0-15,21-23 * * *"
+    # 10분마다 부르는 일은 바깥 예약 서비스(cron-job.org)가 맡는다. GitHub 예약은 자주 늦어서 예비로만 둔다
+    # 한국 시각 오전 6시부터 다음 날 오전 1시까지 (시각은 UTC로 적는다)
+    - cron: "33 0-15,21-23 * * *"
   workflow_dispatch:
+    inputs:
+      test:
+        description: 휴대폰으로 시험 알림 보내기
+        type: boolean
+        default: true
 permissions:
   contents: write
   issues: write # 앱에서 온 코트 요청을 이슈로 남긴다
@@ -29,7 +35,7 @@ jobs:
           SEOUL_API_KEY: ${{ secrets.SEOUL_API_KEY }}
           NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
           GH_TOKEN: ${{ github.token }}
-          TEST_PUSH: ${{ github.event_name == 'workflow_dispatch' }}
+          TEST_PUSH: ${{ inputs.test == true }}
       - name: 자료 올리기
         # data 가지에는 가장 최근 자료 한 벌만 둔다
         run: |
