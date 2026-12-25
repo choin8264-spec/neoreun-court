@@ -18,6 +18,16 @@
 
 시험: `npm run test:firebase` (Java 21 이상 필요)
 
+## 로그인, 후기와 사진
+`account/`에 따로 있고, `account/site.config.json`에 운영자·연락처·시행일과 Firebase 값이 모두 있을 때만 `src/pages.mjs`가 묶어서 켭니다. 값이 비어 있으면 앱은 후기 없이 지금처럼 동작합니다. Firebase 값(`apiKey` 등)은 공개돼도 되는 값이고, 서비스 계정 키는 여기에 넣으면 안 됩니다.
+
+- `account.js` 가입, 로그인, 찾기, 내 정보, 탈퇴. 앱을 보는 데는 로그인이 필요 없고 후기를 쓰거나 신고할 때만 묻습니다.
+- `reviews.js` 후기, 사진, 신고, 운영자 확인. 사진은 휴대폰에서 줄이며 위치 정보를 지우고, Firestore에 한 장 300KB까지 저장합니다. Cloud Storage는 카드 등록(Blaze 요금제)이 필요해 쓰지 않습니다. Firestore 무료 한도는 저장 1GiB, 하루 읽기 5만 번입니다.
+- `privacy.html`, `terms.html` 켠 기능의 내용만 남겨 공개합니다. 처리하는 정보가 바뀌면 함께 고치고 `policyVersion`과 시행일을 올리세요.
+- `OPERATIONS.md` 공개 전 점검표와 운영자가 할 일
+
+**운영자 정하기:** 앱에서 가입하고, Firebase 콘솔의 Authentication → Users에서 자기 "사용자 UID"를 복사합니다. Firestore → 컬렉션 시작 → 컬렉션 ID `admins`, 문서 ID에 UID를 붙여 넣고 저장합니다(칸은 아무 값이나 하나). 앱을 새로 열면 내 테니스에 "운영자 확인"이 보입니다.
+
 ## ntfy 알림
 코트마다 [ntfy](https://ntfy.sh) 주제가 있습니다. 전체는 `neoreun-court-코트번호`, 요일과 시간대를 고르면 `neoreun-court-gocheok-sat-am`처럼 뒤에 묶음이 붙습니다. 묶음은 `public/when.js`의 `slotKeys`(보내는 쪽)와 `ruleKeys`(받는 쪽)가 정합니다. 공휴일은 주말(`we`)에 들어갑니다. 앱의 내 테니스 → 맞춤 알림에서 고르고 구독합니다. 고른 내용은 그 휴대폰에만 저장됩니다.
 
