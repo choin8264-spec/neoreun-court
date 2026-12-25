@@ -1,0 +1,37 @@
+name: 빈자리 확인
+on:
+  schedule:
+    # 한국 시각 오전 6시부터 다음 날 오전 1시까지 10분마다 (시각은 UTC로 적는다)
+    - cron: "3-59/10 0-15,21-23 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: check
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: 이전 자료 받기
+        run: |
+          mkdir -p data
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/live.json?ref=data" -o data/live.json || rm -f data/live.json
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: 확인하고 알리기
+        run: node src/tick.mjs data
+        env:
+          SEOUL_API_KEY: ${{ secrets.SEOUL_API_KEY }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          TEST_PUSH: ${{ github.event_name == 'workflow_dispatch' }}
+      - name: 자료 올리기
+        # data 가지에는 가장 최근 자료 한 벌만 둔다
+        run: |
+          cd data && git init -q -b data && git add live.json
+          git -c user.name=neoreun-court -c user.email=actions@users.noreply.github.com commit -qm "자료 갱신"
+          git push -qf "https://x-access-token:$GH_TOKEN@${GITHUB_SERVER_URL#https://}/$GITHUB_REPOSITORY" data
+        env: { GH_TOKEN: "${{ github.token }}" }
