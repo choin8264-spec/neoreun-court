@@ -5,7 +5,8 @@ const un = s => Buffer.from(s, "base64url"), hk = (key, salt, info, n) => Buffer
 // 구독 주소는 누구나 적어 넣을 수 있으므로 브라우저 회사의 알림 서버로만 보낸다. firebase/firestore.rules의 목록과 같아야 한다
 export const HOSTS = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)?push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\//;
 
-export function newKeys() { const e = createECDH("prime256v1"); e.generateKeys(); return { pub: e.getPublicKey("base64url"), priv: e.getPrivateKey("base64url").padStart(43, "A") }; }
+// 비밀 열쇠는 앞자리가 0이면 32바이트보다 짧게 나오므로 바이트로 채운다
+export function newKeys() { const e = createECDH("prime256v1"); e.generateKeys(); return { pub: e.getPublicKey("base64url"), priv: Buffer.concat([Buffer.alloc(32), e.getPrivateKey()]).subarray(-32).toString("base64url") }; }
 
 export function encrypt(text, { p256dh, auth }, salt = randomBytes(16), priv) {
   const me = createECDH("prime256v1"); if (priv) me.setPrivateKey(un(priv)); else me.generateKeys();
