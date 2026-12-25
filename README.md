@@ -7,7 +7,18 @@
 - `public/` 화면. `main`에 올리면 GitHub Pages에 반영됩니다.
 - `data` 가지에는 가장 최근 자료 한 벌만 있습니다.
 
-## 맞춤 알림
+## 앱 알림
+앱에서 바로 켜는 휴대폰 알림(웹 푸시)입니다. 가입이나 다른 앱이 필요 없습니다.
+
+- `public/alerts.js`, `alerts.css`, `sw.js` 켜기·끄기, 받은 알림, 알림을 눌렀을 때. 받은 알림은 `live.json`의 `feed`에서 고른 코트만 추린 것이라 알림을 켜지 않아도 보입니다.
+- `src/alarm.mjs` 10분 확인 때 새 자리와 맞는 구독을 찾아 보냅니다. `src/webpush.mjs`가 암호화와 서명을, `src/firebase.mjs`가 Firestore와의 연결을 맡습니다.
+- `firebase/firestore.rules` 구독은 쓰고 지울 수만 있고 아무도 읽을 수 없습니다. 내용이 바뀌면 다음 10분 확인 때 자동으로 올라갑니다.
+- 켜는 조건 두 가지: `FIREBASE_SERVICE_ACCOUNT` 비밀 값, 그리고 `account/site.config.json`의 운영자·연락처·시행일(처리방침 `account/privacy.html`에 들어감). 하나라도 없으면 앱은 아래 ntfy 방법을 안내합니다.
+- 알림 서명 열쇠는 처음 실행할 때 만들어 Firestore의 `server/vapid`에 둡니다. 지우면 모두 다시 켜야 합니다.
+
+시험: `npm run test:firebase` (Java 21 이상 필요)
+
+## ntfy 알림
 코트마다 [ntfy](https://ntfy.sh) 주제가 있습니다. 전체는 `neoreun-court-코트번호`, 요일과 시간대를 고르면 `neoreun-court-gocheok-sat-am`처럼 뒤에 묶음이 붙습니다. 묶음은 `public/when.js`의 `slotKeys`(보내는 쪽)와 `ruleKeys`(받는 쪽)가 정합니다. 공휴일은 주말(`we`)에 들어갑니다. 앱의 내 테니스 → 맞춤 알림에서 고르고 구독합니다. 고른 내용은 그 휴대폰에만 저장됩니다.
 
 주제 이름이 공개라 다른 사람도 글을 보낼 수 있습니다. 사용자가 늘면 로그인한 서버만 보낼 수 있는 방식으로 바꾸세요. ntfy의 횟수 제한 때문에 한 번에 55개까지만 보냅니다(`MAX_PUSH`).
@@ -31,6 +42,7 @@ GitHub 예약 실행은 자주 늦거나 빠져서, cron-job.org가 오전 6시�
 | 이름 | 내용 |
 | --- | --- |
 | `SEOUL_API_KEY` | 서울 열린데이터광장 인증키. 없으면 서울시 코트를 건너뜁니다. |
+| `FIREBASE_SERVICE_ACCOUNT` | Firebase 서비스 계정 키(JSON 전체). 없으면 앱 알림을 건너뜁니다. |
 | `NTFY_TOKEN` | 선택. ntfy가 횟수 제한으로 거절할 때만 넣습니다. |
 
 Actions → 빈자리 확인 → Run workflow로 직접 실행하면 `neoreun-court-test`로 시험 알림을 하나 보냅니다.

@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // 앱 알림 구독. 문서 이름은 그 휴대폰만 아는 긴 무작위 글자라서 로그인 없이 고치고 지울 수 있다.
+    // 읽기는 아무도 못 하고, 보내는 쪽(src/alarm.mjs)만 서비스 계정으로 읽는다
+    match /push/{id} {
+      function valid(d) {
+        return d.keys().hasOnly(['endpoint', 'p256dh', 'auth', 'courts', 'rules', 'hi', 'at'])
+          && d.keys().hasAll(['endpoint', 'p256dh', 'auth', 'courts', 'rules', 'hi', 'at'])
+          && d.endpoint is string && d.endpoint.size() <= 1000
+          && d.endpoint.matches('^https://(fcm[.]googleapis[.]com|updates[.]push[.]services[.]mozilla[.]com|([a-z0-9-]+[.])?push[.]apple[.]com|[a-z0-9-]+[.]notify[.]windows[.]com)/.*$')
+          && d.p256dh is string && d.p256dh.matches('^[A-Za-z0-9_-]{87}$')
+          && d.auth is string && d.auth.matches('^[A-Za-z0-9_-]{22}$')
+          && d.courts is list && d.courts.size() <= 30
+          && d.rules is string && d.rules.size() <= 6000
+          && d.hi is bool && d.at == request.time;
+      }
+      allow create, update: if id.matches('^[A-Za-z0-9_-]{43}$') && valid(request.resource.data);
+      allow delete: if id.matches('^[A-Za-z0-9_-]{43}$');
+    }
+    // server/ 아래(알림 서명 열쇠)를 포함해 여기에 없는 것은 모두 막힌다
+  }
+}

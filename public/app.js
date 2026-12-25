@@ -17,6 +17,7 @@ const DATA = document.querySelector('meta[name="baro:data"]')?.content;
 try { prefs = { ...blank, ...JSON.parse(localStorage.getItem("baro-prefs") || "{}") }; } catch {}
 async function save() {
   try { localStorage.setItem("baro-prefs", JSON.stringify(prefs)); } catch {}
+  globalThis.ALERTS?.sync();
   if (db && loaded) try { await db.doc("prefs/main").set(JSON.parse(JSON.stringify(prefs))); } catch { toast("저장하지 못했어요. 잠시 뒤 다시 해 주세요."); }
 }
 
@@ -316,7 +317,7 @@ const playsSheet = () => open("친 기록", plays().map(playRow).join("") || `<p
 
 // ── 맞춤 알림: 코트마다 요일과 시간대를 정한다 ──
 // 공개 주소에서는 규칙에 맞는 ntfy 주제를 각자 구독한다(이름은 WHEN.topicOf). Claude 화면에서는 저장한 규칙으로 대화방에 알린다
-const canAlert = c => !!topicOf(c.id) && watch(c) !== "자동 확인 안 됨";
+const canAlert = c => (globalThis.ALERTS?.can() || !!topicOf(c.id)) && watch(c) !== "자동 확인 안 됨";
 const dated = c => watch(c) !== "접수가 열리는 것만 확인", timed = c => !!cover(c, today());
 const DAYNAME = { sun: "일요일", mon: "월요일", tue: "화요일", wed: "수요일", thu: "목요일", fri: "금요일", sat: "토요일", wd: "평일", we: "주말·공휴일" }, BANDNAME = { am: "아침", pm: "낮", eve: "저녁", day: "" };
 const keyName = k => k === "all" ? "모든 자리" : k.split("-").map((x, i) => (i ? BANDNAME : DAYNAME)[x]).filter(Boolean).join(" ");
@@ -324,16 +325,16 @@ const ruleText = r => { const ds = r.days || [], ts = r.times || [], has = xs =>
 const keysFor = c => dated(c) ? ruleKeys(prefs.alerts[c.id], timed(c)) : ["all"];
 function alertBox() {
   const rs = rules();
-  return `<h2>맞춤 알림</h2>${rs.map(([id, r]) => `<div class="line"><div><h3>${esc(courts().get(id).name)}</h3><p>${esc(ruleText(r))}</p></div><button class="txt" data-alert="${esc(id)}">바꾸기</button></div>`).join("") || `<p class="sub">토요일 아침 고척처럼 코트, 요일, 시간대를 정하면 맞는 자리만 알려 드려요.</p>`}<button class="go wide" data-alerts>${rs.length ? "다른 코트 더하기" : "알림 받을 코트 고르기"}</button>`;
+  return `<h2>맞춤 알림</h2>${globalThis.ALERTS?.card() || ""}${rs.map(([id, r]) => `<div class="line"><div><h3>${esc(courts().get(id).name)}</h3><p>${esc(ruleText(r))}</p></div><button class="txt" data-alert="${esc(id)}">바꾸기</button></div>`).join("") || `<p class="sub">토요일 아침 고척처럼 코트, 요일, 시간대를 정하면 맞는 자리만 알려 드려요.</p>`}<button class="go wide" data-alerts>${rs.length ? "다른 코트 더하기" : "알림 받을 코트 고르기"}</button>`;
 }
 function alertsSheet() {
   const row = c => `<div class="line"><div><h3>${esc(c.name)}</h3><p>${esc([kmText(c), isFav(c.id) ? "즐겨찾기" : "", prefs.alerts[c.id] ? ruleText(prefs.alerts[c.id]) : watch(c)].filter(Boolean).join(" · "))}</p></div><button class="go alt" data-alert="${esc(c.id)}" aria-label="${esc(c.name)} 알림 정하기">${prefs.alerts[c.id] ? "바꾸기" : "고르기"}</button></div>`;
   const list = [...courts().values()].filter(canAlert).sort((a, b) => isFav(b.id) - isFav(a.id) || order(a, b));
-  open("알림 받을 코트", `<p class="sub">앱이 빈자리를 자동으로 확인할 수 있는 코트만 나와요.</p>${list.map(row).join("") || `<p class="sub">아직 확인한 자료가 없어요. 잠시 뒤에 다시 열어 주세요.</p>`}${DATA ? `<div class="line"><div><h3>시험 알림</h3><p>휴대폰 연결을 확인할 때만 써요</p></div><button class="go alt" data-subs="test">연결하기</button></div>` : ""}`);
+  open("알림 받을 코트", `<p class="sub">앱이 빈자리를 자동으로 확인할 수 있는 코트만 나와요.</p>${list.map(row).join("") || `<p class="sub">아직 확인한 자료가 없어요. 잠시 뒤에 다시 열어 주세요.</p>`}${DATA && !globalThis.ALERTS?.can() ? `<div class="line"><div><h3>시험 알림</h3><p>휴대폰 연결을 확인할 때만 써요</p></div><button class="go alt" data-subs="test">연결하기</button></div>` : ""}`);
 }
 function alertSheet(id) {
   const c = courts().get(id), r = prefs.alerts[id] || { days: [], times: [] }; if (!c) return;
-  open(c.name, `<p class="sub">언제 치고 싶으세요? 고르지 않으면 모두 알려 드려요.</p><h3>요일</h3><div class="pick">${[["1,2,3,4,5", "평일"], ["6,0", "주말"], ["", "모든 요일"]].map(([v, t]) => `<button type="button" data-days="${v}">${t}</button>`).join("")}</div><div class="week7">${pick("adays", [1, 2, 3, 4, 5, 6, 0].map(d => [String(d), WD[d]]), (r.days || []).map(String))}</div>${dated(c) && !timed(c) ? `<p class="sub">이 코트는 빈 날짜까지만 알 수 있어서 시간대는 고를 수 없어요.</p>` : `<h3>시간대</h3>${pick("atimes", [["am", "아침 (~12시)"], ["pm", "낮 (12~18시)"], ["eve", "저녁 (18시~)"]], r.times || [])}`}${DATA && !dated(c) ? `<p class="warn">이 코트는 접수가 열리는 것만 알 수 있어요. 휴대폰 알림은 요일과 시간에 상관없이 접수가 열릴 때마다 와요.</p>` : ""}<button class="go wide" data-savealert="${esc(id)}">${DATA ? "저장하고 휴대폰 연결" : "저장"}</button>${prefs.alerts[id] ? `<button class="go alt wide" data-delalert="${esc(id)}">이 알림 지우기</button>` : ""}`);
+  open(c.name, `<p class="sub">언제 치고 싶으세요? 고르지 않으면 모두 알려 드려요.</p><h3>요일</h3><div class="pick">${[["1,2,3,4,5", "평일"], ["6,0", "주말"], ["", "모든 요일"]].map(([v, t]) => `<button type="button" data-days="${v}">${t}</button>`).join("")}</div><div class="week7">${pick("adays", [1, 2, 3, 4, 5, 6, 0].map(d => [String(d), WD[d]]), (r.days || []).map(String))}</div>${dated(c) && !timed(c) ? `<p class="sub">이 코트는 빈 날짜까지만 알 수 있어서 시간대는 고를 수 없어요.</p>` : `<h3>시간대</h3>${pick("atimes", [["am", "아침 (~12시)"], ["pm", "낮 (12~18시)"], ["eve", "저녁 (18시~)"]], r.times || [])}`}${DATA && !dated(c) ? `<p class="warn">이 코트는 접수가 열리는 것만 알 수 있어요. 휴대폰 알림은 요일과 시간에 상관없이 접수가 열릴 때마다 와요.</p>` : ""}<button class="go wide" data-savealert="${esc(id)}">${DATA && !globalThis.ALERTS?.can() ? "저장하고 휴대폰 연결" : "저장"}</button>${prefs.alerts[id] ? `<button class="go alt wide" data-delalert="${esc(id)}">이 알림 지우기</button>` : ""}`);
 }
 // 휴대폰 연결: 규칙 하나가 주제 몇 개로 나뉜다. 누른 주제를 기억해 두었다가 규칙을 바꾸면 지울 이름을 알려 준다
 const dropList = off => off?.length ? `<h3>ntfy에서 지울 이름</h3><p class="sub">예전에 켠 알림이에요. ntfy 앱에서 지워야 멈춰요.</p>${off.map(t => `<div class="line"><div><h3 class="topic">${esc(t)}</h3></div></div>`).join("")}` : "";
@@ -385,6 +386,7 @@ function draw() {
   }
   $("#view").innerHTML = V[now](); $("#body").scrollTop = top; if (now === "find") size(openH);
   if (now === "find") { map?.invalidateSize(); pins(); }
+  globalThis.ALERTS?.drawn();
 }
 
 // ── 지도 위 핀 ──
@@ -512,7 +514,7 @@ document.addEventListener("click", e => {
     prefs.alerts = { ...prefs.alerts, [id]: { days: ds.length === 7 ? [] : ds, times: ts.length === 3 ? [] : ts } };
     const need = keysFor(c).map(k => topicOf(id, k)), old = [...new Set([...(was.on || []), ...(was.off || [])])];
     Object.assign(prefs.alerts[id], { on: old.filter(t => need.includes(t)), off: old.filter(t => !need.includes(t)) });
-    remember({ quick: "mine" }); draw(); if (DATA) subsSheet(id); else { sheet.close(); toast("저장했어요. 1시간마다 확인해 대화방으로 알려 드려요."); }
+    remember({ quick: "mine" }); draw(); if (globalThis.ALERTS?.saved()) return; if (DATA) subsSheet(id); else { sheet.close(); toast("저장했어요. 1시간마다 확인해 대화방으로 알려 드려요."); }
   }
   else if (has("delalert")) { const { [d.delalert]: r, ...rest } = prefs.alerts, off = [...(r.on || []), ...(r.off || [])]; prefs.alerts = rest; save(); draw(); if (off.length) open("알림을 지웠어요", dropList(off) + `<button class="go wide" data-close>확인</button>`); else { sheet.close(); toast("알림을 지웠어요."); } }
   else if (has("played")) { const x = prefs.bookings.find(x => x.id === d.played); if (x) x.done = true; save(); draw(); const st = streak(plays().map(b => b.d)); toast(st.n > 1 ? `${st.n}주 연속이에요!` : "기록했어요."); }
@@ -589,6 +591,9 @@ addEventListener("baro:loc", e => setLoc(e.detail));
 addEventListener("claude:export", e => { if (tab() === "find") e.detail.setRows("#view", [...courts().values()].filter(c => pass(c)).sort(order).map(c => ({ 이름: c.name, 지역: c.area, 구분: KN[c.kind], 거리: kmText(c), 실내외: c.indoor === "both" ? "실내·실외" : c.indoor === true ? "실내" : c.indoor === false ? "실외" : "미확인", 대관: rentLong[c.rent], 가격: c.priceText || "", 전화: c.phone || "", 예약: c.url }))); });
 // 앱 이름은 index.html의 <title> 한 곳에서만 정한다
 $("h1").textContent = document.title; $("#q").placeholder = document.title + "에서 코트, 지역 검색";
+// alerts.js처럼 따로 나눈 파일이 쓰는 것
+let reload = () => {};
+globalThis.APP = { courts, rules, ruleText, dayText, ago, esc, safeUrl, open, toast, draw, live: () => live, feed: () => feed || [], close: () => sheet.close(), reload: () => reload(), ntfy: () => rules().length ? open("ntfy로 받기", `<p class="sub">ntfy는 무료 알림 앱이에요. 코트마다 연결해 주세요.</p>` + rules().map(([id]) => `<div class="line"><div><h3>${esc(courts().get(id).name)}</h3></div><button class="go alt" data-subs="${esc(id)}">연결하기</button></div>`).join("")) : alertsSheet() };
 size(.9); draw();
 MAP.start($("#map"), prefs.loc).then(m => {
   map = m; layer = L.layerGroup().addTo(m); me = L.marker([prefs.loc.lat, prefs.loc.lon], { icon: L.divIcon({ className: "me", iconSize: [20, 20] }), interactive: false, zIndexOffset: 3000 }).addTo(m);
@@ -618,8 +623,8 @@ async function sendRequest(o) {
     db.doc("feed/main").onSnapshot(s => { feed = s.exists ? s.data().items || [] : []; draw(); }, () => {});
     try { const p = await db.doc("prefs/main").get(); if (p.exists) prefs = { ...blank, ...JSON.parse(JSON.stringify(p.data())) }; if (p.exists) recall(); loaded = !p.metadata?.fromCache; draw(); if (p.exists && map) look([prefs.loc.lat, prefs.loc.lon], near()); } catch {}
   } else {
-    const load = async () => { try { const r = await fetch(DATA || "/api/live", { cache: "no-cache" }); if (r.ok) { const j = await r.json(); live = j.live; feed = j.feed; wx = j.weather || null; draw(); } } catch {} };
-    load(); setInterval(load, 6e4);
+    const load = async () => { try { const r = await fetch(DATA || "/api/live", { cache: "no-cache" }); if (r.ok) { const j = await r.json(); live = j.live; feed = j.feed; wx = j.weather || null; globalThis.ALERTS?.data(j); draw(); } } catch {} };
+    reload = load; load(); setInterval(load, 6e4);
   }
 })();
 }
