@@ -1,13 +1,13 @@
 {
-  "operator": "",
-  "contact": "",
-  "effective": "",
+  "operator": "너른코트 운영팀",
+  "contact": "neoreuncourt@gmail.com",
+  "effective": "2026-12-25",
   "policyVersion": "1.0",
   "nameRequired": false,
   "firebase": {
-    "apiKey": "",
-    "authDomain": "",
-    "projectId": "",
-    "appId": ""
+    "apiKey": "AIzaSyBh7l7ARPyiedzz5TZBBfMhq54rPUSD9VQ",
+    "authDomain": "neoreun-court.firebaseapp.com",
+    "projectId": "neoreun-court",
+    "appId": "1:804680823816:web:55cfa3a1b6c7d174804dbd"
   }
 }

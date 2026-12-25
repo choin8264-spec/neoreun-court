@@ -9,7 +9,7 @@ import { opened, feedOf } from "./diff.mjs"; // public/when.js(WHEN)도 함께 �
 import { weather } from "./weather.mjs";
 import { requests } from "./requests.mjs";
 import { alarm, forget, note, vapidKeys } from "./alarm.mjs";
-import { account, connect, release } from "./firebase.mjs";
+import { account, connect, inSeoul, release } from "./firebase.mjs";
 
 const HOUR = 36e5;
 
@@ -63,9 +63,9 @@ if (process.argv[1]?.endsWith("tick.mjs")) {
   // 앱에서 켠 알림. 비밀 값이 없으면 건너뛰고, Firebase가 멈춰도 빈자리 확인과 ntfy는 계속한다. 앱은 live.json의 push를 보고 켜기 버튼을 보여 준다
   let phone = old.push || null, tidied = old.tidied || "", guard = old.guard || "";
   if (process.env.FIREBASE_SERVICE_ACCOUNT) try {
-    const db = await connect(account(process.env.FIREBASE_SERVICE_ACCOUNT)), law = await readFile(new URL("../firebase/firestore.rules", import.meta.url), "utf8"), mark = db.project + " " + createHash("sha256").update(law).digest("hex").slice(0, 16);
+    const db = await connect(account(process.env.FIREBASE_SERVICE_ACCOUNT)), law = await readFile(new URL("../firebase/firestore.rules", import.meta.url), "utf8"), mark = db.project + " seoul " + createHash("sha256").update(law).digest("hex").slice(0, 16);
     // 보안 규칙이 바뀌었으면 먼저 올린다. 올리지 못하면 앱에 켜기 버튼을 보여 주지 않는다
-    if (guard !== mark) { phone = null; await release(db, law); guard = mark; console.log("보안 규칙을 올렸습니다."); }
+    if (guard !== mark) { phone = null; await inSeoul(db); await release(db, law); guard = mark; console.log("보안 규칙을 올렸습니다."); }
     const keys = await vapidKeys(db); phone = { project: db.project, key: keys.pub };
     if (!quiet(now)) { const r = await alarm(db, news, { keys, now, sub: `https://github.com/${process.env.GITHUB_REPOSITORY || "choin8264-spec/neoreun-court"}` }); console.log(`앱 알림 ${r.people}명에게 ${r.sent}개`); if (r.failed) console.log(`::warning::앱 알림 ${r.failed}개를 보내지 못했습니다.`); }
     if (tidied !== now.toISOString().slice(0, 10)) { await forget(db, now); tidied = now.toISOString().slice(0, 10); }
