@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>너른코트</title>
+<meta name="description" content="빈 코트를 한눈에">
+<meta name="claude:search" content="지도에서 가까운 테니스장을 찾고 접수 중인 시간을 눌러 예약 페이지로 바로 가는 앱. 서울·경기 코트를 공공, 사설, 레슨장으로 구분하고 가까운 순으로 보여 준다. 날짜와 시간대, 실내, 가격, 즐겨찾기, 오픈 일정, 내 예약 기록이 있다. 지도 위로 목록이 올라오는 모바일 화면. 테니스장 예약 도우미, 빈 코트 찾기, 테니스 지도.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1 class="sr"></h1>
+<div id="map" role="application" aria-label="테니스장 지도"></div>
+<div id="aim" hidden aria-hidden="true"></div>
+<div id="top">
+  <div class="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.500 16.500 21 21"/></svg>
+    <input id="q" type="search" placeholder="코트 이름, 지역 검색" aria-label="코트 검색" autocomplete="off">
+  </div>
+  <div id="kinds" role="group" aria-label="코트 종류"></div>
+</div>
+<button id="here" hidden></button>
+<button id="gps" aria-label="내 위치"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+<main id="panel">
+  <button id="grip" aria-label="목록 크기 바꾸기"></button>
+  <div id="body">
+    <div id="controls">
+      <div class="where"><button id="base" aria-haspopup="dialog"></button></div>
+      <div id="quick"></div>
+      <div class="where"><h2 class="find">날짜로 찾기</h2><button id="calbtn" aria-expanded="false" aria-controls="cal"></button></div>
+      <div id="days" role="group" aria-label="날짜 고르기"></div>
+      <div id="cal" hidden></div>
+      <div id="io" role="group" aria-label="실내 실외"></div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <section id="view"></section>
+  </div>
+</main>
+<div id="pickbar" hidden><p id="pickname"></p><button class="go" data-pickok>여기로 정하기</button><button class="go alt" data-pickno>취소</button></div>
+<nav id="tabs" aria-label="화면">
+  <a href="#find"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>코트 찾기</a>
+  <a href="#schedule"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>오픈 일정</a>
+  <a href="#my"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500"/></svg>내 테니스</a>
+</nav>
+<dialog id="sheet"><div id="sheetin"></div></dialog>
+<div id="ask" role="region" aria-label="예약 결과" hidden></div>
+<div id="toast" role="status"></div>
+<script src="leaflet.js"></script>
+<script src="courts.js"></script>
+<script src="geo.js"></script>
+<script src="when.js"></script>
+<script src="map.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
