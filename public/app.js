@@ -237,8 +237,8 @@ const dayWord = d => `${d === today() ? "오늘 " : d === nextDays(2)[1] ? "내�
 const wordOf = d => d === today() ? "오늘" : d === nextDays(2)[1] ? "내일" : dayWord(d);
 // ── 테니스 지수: 고른 날 가장 치기 좋은 시간의 점수와 시간별 막대 ──
 const BAR0 = 6, BAR1 = 22;
-function hourBars(d, x) {
-  const from = dayFrom(d), hs = Array.from({ length: BAR1 - BAR0 }, (_, i) => SKY.hour(wx, here(), d, BAR0 + i));
+function hourBars(d, x, at = here()) {
+  const from = dayFrom(d), hs = Array.from({ length: BAR1 - BAR0 }, (_, i) => SKY.hour(wx, at, d, BAR0 + i));
   return `<span class="hb" aria-hidden="true">${hs.map((o, i) => `<i class="${o ? o.lv : ""}${BAR0 + i < from ? " gone" : x.a != null && BAR0 + i >= x.a && BAR0 + i < x.b ? " in" : ""}" style="height:${o ? Math.max(12, o.score) : 4}%"></i>`).join("")}</span><span class="hx" aria-hidden="true">${[6, 10, 14, 18].map(h => `<i>${h}시</i>`).join("")}</span>`;
 }
 const nearWord = d => nextDays(7).includes(d) && !["오늘", "내일"].includes(wordOf(d)) ? WD[parseDay(d).getDay()] + "요일" : wordOf(d);
@@ -543,21 +543,91 @@ function pickMode(on) { picking = on; document.body.classList.toggle("picking", 
 
 // ── 아래에서 올라오는 창 ──
 const sheet = $("#sheet");
-function open(title, html) { $("#sheetin").innerHTML = `<div class="sh"><h2>${esc(title)}</h2><button class="x" data-close aria-label="닫기">✕</button></div>${html}`; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
+function open(title, html, side = "") { sheet.className = side ? "full" : ""; $("#sheetin").innerHTML = `<div class="sh"><h2 tabindex="-1" autofocus>${esc(title)}</h2>${side}<button class="x" data-close aria-label="닫기">✕</button></div>${html}`; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
 const pick = (name, opts, on) => `<div class="pick" data-pick="${name}">${opts.map(([v, t]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${on.includes(v)}">${esc(t)}</button>`).join("")}</div>`;
 const picked = n => [...document.querySelectorAll(`[data-pick="${n}"] [aria-pressed=true]`)].map(b => b.dataset.v);
 // 전국의 시군구를 다 늘어놓지 않고, 고른 지역 안이나 가까운 곳만 보여 준다
 const areaNear = () => { const all = areaList(); return f.region ? all.filter(([a]) => regionOf(a) === f.region) : all.filter(([a], i) => i < 30 || f.areas.includes(a)); };
 const areaList = () => [...new Set([...courts().values()].map(c => c.area).filter(Boolean))].sort((a, b) => kmArea(a) - kmArea(b) || a.localeCompare(b, "ko")).map(a => [a, a]);
 const rentLong = { once: "하루 단위로 예약 가능", regular: "매주 같은 시간을 빌리는 정기대관. 1회 대관은 문의", hourly: "시간제 연습 이용 가능 확인", lesson: "홈페이지에 레슨만 안내됨", ask: "공개된 대관 안내를 찾지 못함. 가기 전에 전화로 확인", new: "코트를 빌려 주는지 아직 확인하지 못함. 가기 전에 물어보세요", pub: "예약 방법과 다른 지역 주민의 이용 여부를 아직 확인하지 못함. 가기 전에 운영 기관에 물어보세요", site: "예약 페이지의 안내를 따라 주세요" };
-// 빈자리까지 읽는 코트는 두 주치 날짜를 눌러 가며 볼 수 있다
-const dayPills = c => cover(c, today()) ? `<div class="pills" role="group" aria-label="날짜">${nextDays(14).map(d => { const n = courtItems(c.id, d).filter(vacant).length; return `<button data-courtday="${esc(c.id)}" data-d="${d}" aria-pressed="${d === sel}"${n ? "" : ' class="none"'}>${esc(dayWord(d).replace(/^(오늘|내일) /, ""))}<small>${n ? n + "자리" : "없음"}</small></button>`; }).join("")}</div>` : "";
 // 같이 치기(play.html)로 가는 링크. 공개 사이트에서 문을 연 날부터 보여 준다
 const playOn = () => { const m = k => document.querySelector(`meta[name="baro:${k}"]`)?.content; return !!m("play") && today() >= (m("play-from") || ""); };
-const playGo = c => playOn() && cover(c, today()) ? `<a class="go alt wide" href="play.html?c=${encodeURIComponent(c.id)}&d=${sel}">친구와 시간 맞추기</a>` : "";
-function courtSheet(c) {
-  const items = courtItems(c.id, sel), o = openings(false).filter(o => o.c.id === c.id), rough = spot(c)?.rough;
-  open(c.name, `<div class="top1">${thumb(c)}<p>${kmPill(c)} ${facts(c)}</p></div>${dayPills(c)}${items.length ? `<h3>${dayText(sel)} ${vacant(items[0]) ? "빈자리" : "접수 중"}</h3>${vacant(items[0]) ? "" : `<p class="sub">빈자리는 예약 페이지에서 확인해 주세요.</p>`}${axis}${bar(items)}${slots(items)}` : cover(c) ? `<p class="sub">${dayText(sel)}에는 빈자리가 없어요.</p>` : ""}${c.parts?.some(p => p.url) ? `<div class="acts">${c.parts.map(p => go(p.url, esc(p.t) + " 예약")).join("")}</div>` : go(c.url, linkText(c) + " 열기", "wide")}${partRows(c)}<h3>정보</h3><dl>${[["실내외", c.indoor === "both" ? "실내와 실외가 모두 있음" : c.indoor === true ? "실내" : c.indoor === false ? "실외" : "확인하지 못함. 가기 전에 물어보세요"], ["대관", rentLong[c.rent]], ["가격", partRows(c) ? "" : c.priceText || (c.kr ? "확인하지 못함" : c.kind === "lesson" ? "전화로 확인" : "예약 페이지에서 확인")], ["코트", c.courts], ["메모", c.note], ["날씨", c.indoor === true || !sky() ? "" : (y => y ? `${SKY.title(y, wordOf(sel))} (${y.lo}° ~ ${y.hi}°, 비 ${y.r}%)` : "")(SKY.day(wx, spot(c) || here(), sel, dayFrom(sel)))]].filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}${c.phone ? `<dt>전화</dt><dd><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></dd>` : ""}<dt>길찾기</dt><dd><a href="${esc(naver(c))}" target="_blank" rel="noopener">네이버 지도에서 보기</a>${rough === 3 ? `<br><span class="sub">정확한 위치를 아직 몰라서 거리를 시·군·구 중심으로 쟀어요. 앱 지도에는 핀이 없어요.</span>` : rough ? `<br><span class="sub">앱 지도의 핀은 ${rough === 2 ? "동네 중심" : "근처"}이라 실제 위치와 다를 수 있어요.</span>` : ""}</dd>${safeUrl(c.src) ? `<dt>출처</dt><dd><a href="${esc(c.src)}" target="_blank" rel="noopener">정보를 확인한 곳</a></dd>` : ""}</dl>${o.length ? `<h3>다음 오픈</h3>${o.slice(0, 3).map(openRow).join("")}` : ""}${spot(c) && rough !== 3 ? `<button class="go alt wide" data-choose="${esc(c.id)}">지도에서 위치 보기</button>` : ""}${playGo(c)}<button class="go alt wide" data-copy="${esc(c.id)}">파트너에게 보낼 글 복사</button><button class="go alt wide" data-book="${esc(c.id)}">예약했어요, 적어 두기</button>${c.custom ? `<button class="txt" data-del="${esc(c.id)}">이 코트 삭제</button>` : globalThis.REVIEWS ? `<section id="rv" data-c="${esc(c.id)}"></section>` : ""}`);
+// ── 코트 화면 ──
+// 앞으로 2주를 날짜 × 시각 표 하나로 보여 주고, 위에는 고른 자리 하나를 크게 보여 준다. 처음에는 날씨와 내 시간에 맞는 자리를 앱이 고른다
+let seat = null;
+const goDay = d => { if (sel === d) return; sel = d; month = d.slice(0, 7); if (!soonView) draw(); };
+const isNew = x => (feed || []).some(y => y.c === x.c && y.d === x.d && (y.t || "") === (x.t || "") && Date.now() - new Date(y.at) < 864e5);
+// 내 시간: 이 코트 알림으로 정한 때, 내 조건, 친 기록 순서로 쓴다
+function myTime(c) {
+  const r = prefs.alerts[c.id], q = prefs.cond;
+  if (r && (r.days?.length || r.times?.length)) return { why: "알림으로 정한 시간이에요", hit: o => ruleMatch(o.xs[0].x, r) };
+  if (q.on && (q.days.length || q.times.length)) return { why: "내 조건에 맞는 시간이에요", hit: o => condOnDate(o.xs[0].x, o.d, { days: q.days, times: q.times }) };
+  const h = SEATS.habit(plays()); return { why: "자주 치는 시간이에요", hit: o => !!o.t && h.includes(SEATS.spotOf(o.d, o.t)) };
+}
+function seatsOf(c) {
+  const t = SEATS.table(nextDays(14).flatMap(d => courtItems(c.id, d).filter(i => i.x.d).map(i => ({ ...i, d }))));
+  for (const o of t.cells.values()) { const i = o.xs[0]; o.out = ioOf(c, i.x.n || "") === "out"; o.wx = wxOf(c, i.x, o.d, i.v); o.rate = o.wx || (o.out && !o.t && sky() && SKY.day(wx, spot(c), o.d, dayFrom(o.d))) || null; o.fresh = o.xs.some(i => isNew(i.x)); o.free = vacant(i); }
+  return t;
+}
+const grid = (c, t) => {
+  const ds = nextDays(14), p = spot(c), wxDay = d => c.indoor === true || !sky() || !p ? null : SKY.day(wx, p, d, dayFrom(d)), all = [...t.cells.values()], known = all.some(o => o.wx), many = all.some(o => o.xs.length > 1);
+  return `<div class="gridbox" tabindex="-1"><div class="grid" role="group" aria-label="2주 빈자리 표"><i class="gh"></i>${ds.map(d => { const w = wxDay(d); return `<span class="gd${isOff(d) ? " off" : ""}"><small>${d === today() ? "오늘" : WD[parseDay(d).getDay()]}</small><b>${+d.slice(8)}</b>${w ? icon(w.sign) : ""}</span>`; }).join("")}${t.rows.map(r => `<span class="gh">${r ? +r.slice(0, 2) + (r.endsWith("00") ? "시" : r.slice(2)) : "날짜"}</span>${ds.map(d => {
+    const o = t.cells.get(d + "|" + r); if (!o) return `<i class="no"></i>`;
+    const n = o.xs.length, w = o.wx, lv = !o.free ? "maybe" : w?.lv === "good" ? "good" : w?.lv === "bad" ? "bad" : "";
+    return `<button data-seat="${esc(o.k)}" class="${lv}${o.fresh ? " new" : ""}" aria-label="${esc([dayText(d), o.xs[0].v?.label || "시간 미확인", n > 1 ? n + "면" : "", w ? `${w.t}도 ${w.why}` : "", o.fresh ? "새로 난 자리" : ""].filter(Boolean).join(", "))}">${!o.free ? "확인" : many ? n + "면" : w ? w.t + "°" : "있음"}</button>`; }).join("")}`).join("")}</div></div>
+  <p class="key">${known ? `<span><i class="good"></i>치기 좋아요</span><span><i></i>${all.some(o => o.out && !o.wx) ? "보통, 예보 전" : "보통"}</span><span><i class="bad"></i>날씨 나쁨</span>` : ""}${all.some(o => o.fresh) ? `<span><i class="dot"></i>하루 안에 새로 난 자리</span>` : ""}</p>`;
+};
+// 고른 자리 하나: 언제, 왜, 얼마, 어디로
+function seatBox(c, t) {
+  const o = seat.k && t.cells.get(seat.k); if (!o) return "";
+  const i = o.xs[0], w = o.wx, dusk = o.out && o.t && spot(c) ? SKY.sunset(o.d, spot(c)) : "", me = myTime(c), end = o.e || o.t, ps = o.xs.map(i => i.x.p).filter(Boolean), won = n => n.toLocaleString("ko") + "원";
+  const why = [me.hit(o) && me.why, w && `${w.t}°, 비 ${w.r}%, 바람 ${w.w}m/s${w.lv === "good" ? ". 치기 좋아요" : w.why ? `. ${{ "추위": "춥지만 칠 만해요", "더위": "덥지만 칠 만해요", "바람": "바람이 조금 있어요", "비 조금": "비가 올 수도 있어요", "젖은 코트": "코트가 젖었을 수 있어요", "비": "비 예보가 있어요", "눈": "눈 예보가 있어요", "강풍": "바람이 세요", "한파": "많이 추워요", "폭염": "많이 더워요" }[w.why]}` : ""}`,
+    !w && o.out && o.t && "아직 날씨 예보가 없는 날이에요", o.out === false && ioOf(c, i.x.n || "") === "in" && "실내라 날씨와 상관없어요", dusk && end > dusk && (o.t >= dusk ? "해가 진 뒤라 조명이 필요해요" : `${dusk}에 해가 져요`),
+    ps.length && `${won(Math.min(...ps))}${ps.some(p => p !== ps[0]) ? "부터" : ""}, 넷이면 한 사람 ${won(Math.ceil(Math.min(...ps) / 4))}`, o.fresh && "하루 안에 새로 난 자리예요", !o.free && "남은 자리와 시간은 예약 페이지에서 확인해 주세요"].filter(Boolean);
+  // 여러 면이 비었으면 면마다 예약 버튼을 둔다
+  const book = o.xs.length > 1 ? o.xs.map(i => [courtNo(i.x.n || ""), i]).sort((a, b) => a[0].localeCompare(b[0], "ko", { numeric: true })) : [["", i]];
+  const ask = playOn() && o.free && o.t && /^[a-z0-9-]{1,40}$/.test(c.id) ? `<a class="go ask" href="play.html?s=${encodeURIComponent([c.id, o.d, o.t, o.e].join("|"))}">친구에게 되는지 물어보기</a>` : "";
+  return `<section class="choice"><span class="lb">${seat.own ? "고른 자리" : w?.lv === "bad" ? "날씨가 좋은 자리는 아직 없어요" : "이 코트에서 고른다면"}</span><h3>${esc(dayWord(o.d))}${o.t ? `<br>${esc(o.t + (o.e ? "~" + o.e : ""))}` : ""}</h3><ul>${why.map(x => `<li>${esc(x)}</li>`).join("")}</ul><div class="bks">${book.map(([n, i]) => go(safeUrl(i.x.u) || c.url, n ? esc(n) + " 코트 예약" : o.free ? "예약하기" : "예약 페이지").replace("<a ", "<a" + bk(i.x, o.d) + " ")).join("")}</div>${ask}</section>`;
+}
+// 가까운 다른 코트: 고른 자리와 같은 날 겹치는 시간이 먼저이고, 고른 자리가 없으면 2주 안의 첫 빈자리
+function nearBy(c, o) {
+  const p = spot(c), m = new Map(); if (!p) return "";
+  for (const d of o ? [o.d] : nextDays(14)) for (const L of Object.values(live)) for (const x of L.items || []) {
+    if (!x.free || x.s !== "open" || x.d !== d || !x.t || x.c === c.id || hidden(x, d) || (o?.t && !(x.t < (o.e || "24:00") && (x.e || x.t) > o.t))) continue;
+    const g = courts().get(x.c), q = g && spot(g); if (!g || !SEATS.reach({ d, t: x.t }, km(g), new Date())) continue;
+    const k = MAP.km(p, q || p); if (!q || k > 15) continue;
+    const was = m.get(g.id), s = d + x.t; if (!was || s < was.s) m.set(g.id, { g, k, s, d, x, n: 1, rough: p.rough > 1 || q.rough > 1 }); else if (s === was.s) was.n++;
+  }
+  const list = [...m.values()].sort((a, b) => a.k - b.k).slice(0, 3); if (!list.length) return "";
+  return `<h3>${o?.t ? "같은 시간, 가까운 다른 코트" : "가까운 곳의 빈자리"}</h3><div class="near">${list.map(({ g, k, d, x, n, rough }) => `<button data-courtday="${esc(g.id)}" data-d="${d}" data-t="${esc(x.t)}"><b>${esc(g.name)}</b><span>여기서 ${rough ? "약 " : ""}${k < 1 ? Math.max(1, Math.round(k * 10)) * 100 + "m" : k.toFixed(1) + "km"} · ${g.indoor === true ? "실내" : g.indoor === false ? "실외" : "실내외 미확인"}</span><em>${esc(o?.t ? "" : dayWord(d).replace(/^(오늘|내일) /, "") + " ")}${esc(x.t)}${n > 1 ? ` · ${n}면` : ""}</em></button>`).join("")}</div>`;
+}
+function dayWx(c, o) {
+  const p = spot(c), x = p && c.indoor !== true && sky() && SKY.day(wx, p, sel, dayFrom(sel)); if (!x) return "";
+  return `<h3>${esc(dayWord(sel))} 이 코트 날씨</h3><div class="cwx ${x.lv}"><b>${x.score}<small>점</small></b><p>${esc(SKY.title(x, nearWord(sel)))}<br><span>${x.lo}° ~ ${x.hi}° · 비 ${x.r}% · 일몰 ${SKY.sunset(sel, p)}</span></p>${hourBars(sel, o?.t ? { a: +o.t.slice(0, 2), b: +(o.e || o.t).slice(0, 2) || 24 } : x, p)}</div>`;
+}
+// 자리를 바꿔 누를 때는 표를 그대로 두고 달라지는 곳만 다시 그린다
+function drawSeat(c, t = seatsOf(c)) {
+  const o = seat.k && t.cells.get(seat.k); $("#seatbox").innerHTML = seatBox(c, t); $("#nearby").innerHTML = nearBy(c, o); $("#daywx").innerHTML = dayWx(c, o);
+  document.querySelectorAll("[data-seat]").forEach(b => b.setAttribute("aria-pressed", b.dataset.seat === seat.k));
+}
+const mapLinks = c => [["네이버 지도", naver(c)], ["카카오맵", "https://map.kakao.com/link/search/" + encodeURIComponent((c.kr && !c.name.startsWith(c.area) ? c.area + " " : "") + c.name)]].map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`).join(" · ");
+function courtSheet(c, d = "", at = "") {
+  const t = seatsOf(c), cells = [...t.cells.values()], free = cells.filter(o => o.free), pool = free.length ? free : cells, me = myTime(c), opt = { hit: me.hit, km: km(c) };
+  const pickd = (at && t.cells.get(d + "|" + at)) || SEATS.best(d ? pool.filter(o => o.d === d) : pool, opt); seat = { c: c.id, k: pickd?.k || "", own: !!at && pickd?.t === at };
+  // 고른 날에 자리가 없으면 날짜를 마음대로 옮기지 않는다. 날짜 없이 접수만 알려진 곳은 접수 중인 첫날부터
+  goDay(pickd?.d || d || nextDays(14).find(x => courtItems(c.id, x).length) || today());
+  // 날짜 없이 접수만 알려진 곳(서울시)은 예전처럼 시간대별로 보여 준다
+  const wide = courtItems(c.id, sel).filter(i => !i.x.d), o = openings(false).filter(o => o.c.id === c.id), rough = spot(c)?.rough, L = cover(c, today()), n = free.reduce((a, o) => a + o.xs.length, 0), fees = [...new Set(free.flatMap(o => o.xs.map(i => i.x.p)).filter(Boolean))].sort((a, b) => a - b), mine = plays().filter(b => b.name === c.name), r = prefs.alerts[c.id];
+  const page = c.parts?.some(p => p.url) ? `<div class="acts">${c.parts.map(p => go(p.url, esc(p.t) + " 예약", pickd ? "alt" : "")).join("")}</div>` : go(c.url, linkText(c) + " 열기", (pickd ? "alt " : "") + "wide");
+  const state = L ? `<b>2주 안에 빈자리 ${n}개</b> · ${ago(L.at)} 확인${n && !pickd ? `<br>${esc(dayWord(sel))}에는 칠 수 있는 자리가 없어요. 다른 날을 눌러 보세요.` : ""}` : cells.length ? "빈 날짜까지만 알 수 있어요" : c.auto && readNow(c) && !wide.length ? "2주 안에 열린 접수가 없어요" : wide.length ? "" : "이 코트는 앱이 빈자리를 읽지 못해요";
+  open(c.name, `<div class="top1">${thumb(c)}<p>${kmPill(c)} ${facts(c)}${mine.length ? `<br><span class="mine"><i class="ball"></i>여기서 ${mine.length}번 쳤어요. 마지막은 ${esc(dayWord(mine[0].d))}</span>` : ""}</p></div>
+  <div class="quick">${canAlert(c) ? `<button data-alert="${esc(c.id)}"${r ? ' class="on"' : ""}>${r ? "알림 " + esc(ruleText(r)) : "빈자리 나면 알림"}</button>` : ""}<a href="${esc(naver(c))}" target="_blank" rel="noopener">길찾기</a><button data-copy="${esc(c.id)}">공유할 글 복사</button></div>
+  <div id="seatbox"></div>${state ? `<p class="state">${state}</p>` : ""}${cells.length ? grid(c, t) : ""}${wide.length ? `<h3>${dayText(sel)} 접수 중</h3><p class="sub">빈자리는 예약 페이지에서 확인해 주세요.</p>${axis}${bar(wide)}${slots(wide)}` : ""}${page}
+  <div class="cols"><div><div id="nearby"></div><div id="daywx"></div>${o.length ? `<h3>다음 오픈</h3>${o.slice(0, 3).map(openRow).join("")}` : ""}</div><div>
+  <h3>정보</h3>${partRows(c)}<dl>${[["실내외", c.indoor === "both" ? "실내와 실외가 모두 있음" : c.indoor === true ? "실내" : c.indoor === false ? "실외" : "확인하지 못함. 가기 전에 물어보세요"], ["대관", rentLong[c.rent]], ["가격", partRows(c) ? "" : c.priceText || (fees.length ? `지금 빈자리는 한 번에 ${[...new Set([fees[0], fees.at(-1)])].map(n => n.toLocaleString("ko")).join("~")}원` : "") || (c.kr ? "확인하지 못함" : c.kind === "lesson" ? "전화로 확인" : "예약 페이지에서 확인")], ["코트", c.courts], ["메모", c.note]].filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}${c.phone ? `<dt>전화</dt><dd><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></dd>` : ""}<dt>지도</dt><dd>${mapLinks(c)}${rough === 3 ? `<br><span class="sub">정확한 위치를 아직 몰라서 거리를 시·군·구 중심으로 쟀어요. 앱 지도에는 핀이 없어요.</span>` : rough ? `<br><span class="sub">앱 지도의 핀은 ${rough === 2 ? "동네 중심" : "근처"}이라 실제 위치와 다를 수 있어요.</span>` : ""}</dd>${safeUrl(c.src) ? `<dt>출처</dt><dd><a href="${esc(c.src)}" target="_blank" rel="noopener">정보를 확인한 곳</a></dd>` : ""}</dl></div></div>
+  ${spot(c) && rough !== 3 ? `<button class="go alt wide" data-choose="${esc(c.id)}">지도에서 위치 보기</button>` : ""}<button class="go alt wide" data-book="${esc(c.id)}">예약했어요, 적어 두기</button>${c.custom ? `<button class="txt" data-del="${esc(c.id)}">이 코트 삭제</button>` : globalThis.REVIEWS ? `<section id="rv" data-c="${esc(c.id)}"></section>` : ""}`, star(c));
+  drawSeat(c, t);
+  const box = $(".gridbox"), on = box?.querySelector("[aria-pressed=true]"); if (on) box.scrollLeft = Math.max(0, on.offsetLeft - box.clientWidth / 2);
   globalThis.REVIEWS?.show(c.id);
 }
 function filterSheet() {
@@ -650,19 +720,19 @@ document.addEventListener("click", e => {
   else if (has("more")) { limit += 30; draw(); }
   else if (has("court")) {
     const c = courts().get(d.court); if (!c) return;
-    // 날짜를 고르지 않았으면 빈자리가 있는 첫날부터 보여 준다
-    if (soonView) { sel = nextDays(14).find(x => courtItems(c.id, x).some(vacant)) || today(); month = sel.slice(0, 7); }
-    courtSheet(c); const box = $(".pills"), el = box?.querySelector("[aria-pressed=true]"); if (el) box.scrollLeft = Math.max(0, el.offsetLeft - 60);
+    // 날짜를 골랐으면 그날에서, 아니면 2주 전체에서 칠 만한 자리를 먼저 보여 준다
+    courtSheet(c, soonView ? "" : sel);
   }
   else if (has("slot")) { const xs = courtItems(d.slot, sel).filter(i => (!d.io || ioOf(i.c, i.x.n || "") === d.io) && (i.v ? i.v.label : "시간 확인") === d.k); if (xs.length) open(xs[0].c.name, `<p class="sub">${dayText(sel)} ${esc(d.k)}</p>` + xs.sort((a, b) => (a.x.n || "").localeCompare(b.x.n || "", "ko", { numeric: true })).map(i => `<div class="line"><div><h3>${esc(courtNo(i.x.n || "") ? courtNo(i.x.n) + " 코트" : i.x.n)}</h3><p>${esc([i.x.n, i.x.priceText].filter(Boolean).join(" · "))}</p></div>${go(i.x.u).replace("<a ", "<a" + bk(i.x, sel) + " ")}</div>`).join("")); }
-  else if (has("copy")) { const c = courts().get(d.copy), v = [...new Set(courtItems(c.id, sel).filter(i => i.v).map(i => i.v.label))]; copy(`테니스 어때요?\n${dayText(sel)}${v.length ? " " + v.join(", ") : ""}\n${c.name}${c.priceText ? "\n" + c.priceText : ""}\n예약: ${c.url}`); }
+  else if (has("copy")) { const c = courts().get(d.copy), one = seat?.c === c.id && seat.k?.split("|")[1], v = [...new Set(courtItems(c.id, sel).filter(i => i.v && (!one || i.x.t === one)).map(i => i.v.label))]; copy(`테니스 어때요?\n${dayText(sel)}${v.length ? " " + v.join(", ") : ""}\n${c.name}${c.priceText ? "\n" + c.priceText : ""}\n예약: ${c.url}`); }
   else if (has("share")) { const x = prefs.bookings.find(x => x.id === d.share); if (x) copy(`테니스 예약했어요!\n${dayText(x.d)} ${x.t}${x.e ? "~" + x.e : ""}\n${x.name}${x.memo ? "\n" + x.memo : ""}`); }
   else if (has("book")) bookSheet(d.book);
   else if (has("unbook")) { prefs.bookings = prefs.bookings.filter(x => x.id !== d.unbook); save(); draw(); if (sheet.open) playsSheet(); }
   else if (has("add")) addSheet();
   else if (has("want")) wantSheet();
   else if (has("setloc")) locSheet();
-  else if (has("courtday")) { const c = courts().get(d.courtday); sel = d.d; month = sel.slice(0, 7); if (!soonView) draw(); if (c) { const left = $(".pills")?.scrollLeft; courtSheet(c); const box = $(".pills"), el = box?.querySelector("[aria-pressed=true]"); if (box) box.scrollLeft = left ?? Math.max(0, el.offsetLeft - 60); } }
+  else if (has("courtday")) { const c = courts().get(d.courtday); if (c) courtSheet(c, d.d, d.t); }
+  else if (has("seat")) { const c = courts().get(seat?.c); if (c) { seat = { ...seat, k: d.seat, own: true }; goDay(d.seat.slice(0, 10)); drawSeat(c); const el = $("#seatbox"); if (el.getBoundingClientRect().top < sheet.getBoundingClientRect().top + 60) el.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); } }
   else if (has("del")) { prefs.custom = prefs.custom.filter(c => c.id !== d.del); prefs.fav = prefs.fav.filter(x => x !== d.del); save(); sheet.close(); draw(); }
 });
 document.addEventListener("submit", e => {
