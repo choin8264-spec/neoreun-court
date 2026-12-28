@@ -11,7 +11,7 @@ const wideScreen = matchMedia("(min-width:900px)");
 
 // ── 저장되는 것: 즐겨찾기, 직접 추가한 코트, 맞춤 알림, 내 조건, 내 위치, 내 예약과 기록 ──
 const blank = { fav: COURTS.filter(c => c.fav).map(c => c.id), custom: [], cond: { on: false, days: [], times: [], areas: [], indoor: false }, loc: { lat: 37.5663, lon: 126.9779, name: "서울시청 근처" }, bookings: [], alerts: {}, full: {}, view: {} };
-let prefs = { ...blank }, db = null, loaded = false, live = {}, feed = [], wx = null;
+let prefs = { ...blank }, db = null, loaded = false, live = {}, feed = [], wx = null, rated = {};
 // 공개 주소에서는 따로 저장된 자료를 읽고 휴대폰 알림을 쓴다
 const DATA = document.querySelector('meta[name="baro:data"]')?.content;
 try { prefs = { ...blank, ...JSON.parse(localStorage.getItem("baro-prefs") || "{}") }; } catch {}
@@ -174,7 +174,9 @@ const kindTag = c => `<span class="kind k-${esc(c.kind)}"><i class="dot"></i>${K
 // 실내와 실외가 함께 있는 곳: 면수와 가격을 나눠 보여 준다
 const partRows = c => { const ps = partsOf(c).filter(p => p.courts || p.priceText); return ps.length ? `<dl class="parts">${ps.map(p => `<dt>${ioTag(p.in ? "in" : "out", esc(p.t))}</dt><dd>${esc(p.courts)}${p.priceText ? `<br>${esc(p.priceText)}` : ""}</dd>`).join("")}</dl>` : ""; };
 const rentText = c => ({ regular: "매주 정기대관", hourly: "시간제 연습 가능", lesson: "레슨만 안내", ask: "대관 여부 미확인", new: "대관 여부 미확인", pub: "이용 방법 미확인" })[c.rent] || "";
-const facts = (c, more = "") => [KN[c.kind], c.indoor === "both" ? "실내·실외" : c.indoor === true ? "실내" : c.indoor === false ? "실외" : "실내외 미확인", c.courts && !c.parts ? c.courts : "", c.area].filter(Boolean).map(esc).join(" · ") + more + (rentText(c) ? ` <span class="tag">${rentText(c)}</span>` : "");
+// 회원 후기의 별점(src/stars.mjs가 모은 것)
+const rateTag = c => { const r = rated[c.id]; return r ? `<span class="rt">★ ${r[0].toFixed(1)}</span> 후기 ${r[1]} · ` : ""; };
+const facts = (c, more = "") => rateTag(c) + [KN[c.kind], c.indoor === "both" ? "실내·실외" : c.indoor === true ? "실내" : c.indoor === false ? "실외" : "실내외 미확인", c.courts && !c.parts ? c.courts : "", c.area].filter(Boolean).map(esc).join(" · ") + more + (rentText(c) ? ` <span class="tag">${rentText(c)}</span>` : "");
 const kmPill = c => kmText(c) ? `<span class="km">${esc(kmText(c))}</span>` : "";
 // 코트 그림: 3D로 만든 예시이며 그 코트의 사진이 아니다. 바닥은 확인된 재질이나 실내외를 따르고, 한 코트는 늘 같은 그림을 쓴다
 const SHOTS = { hard: ["blue", "green"], turf: ["turf"], clay: ["clay"], in: ["blue", "green"], out: ["blue", "green", "turf"] }, OUTDOOR = ["low", "air", "ball", "net", "top"];
@@ -623,7 +625,7 @@ function seatBox(c, t) {
   const o = seat.k && t.cells.get(seat.k); if (!o) return "";
   const i = o.xs[0], w = o.wx, dusk = o.out && o.t && spot(c) ? SKY.sunset(o.d, spot(c)) : "", me = myTime(c), end = o.e || o.t, ps = o.xs.map(i => i.x.p).filter(Boolean), won = n => n.toLocaleString("ko") + "원";
   const why = [me.hit(o) && me.why, w && `${w.t}°, 비 ${w.r}%, 바람 ${w.w}m/s${w.lv === "good" ? ". 치기 좋아요" : w.why ? `. ${{ "추위": "춥지만 칠 만해요", "더위": "덥지만 칠 만해요", "바람": "바람이 조금 있어요", "비 조금": "비가 올 수도 있어요", "젖은 코트": "코트가 젖었을 수 있어요", "비": "비 예보가 있어요", "눈": "눈 예보가 있어요", "강풍": "바람이 세요", "한파": "많이 추워요", "폭염": "많이 더워요" }[w.why]}` : ""}`,
-    !w && o.out && o.t && "아직 날씨 예보가 없는 날이에요", o.out === false && ioOf(c, i.x.n || "") === "in" && "실내라 날씨와 상관없어요", dusk && end > dusk && (o.t >= dusk ? "해가 진 뒤라 조명이 필요해요" : `${dusk}에 해가 져요`),
+    !w && o.out && o.t && "아직 날씨 예보가 없는 날이에요", o.out === false && ioOf(c, i.x.n || "") === "in" && "실내라 날씨와 상관없어요", o.out && !(w && (w.lv === "bad" || w.c >= 3)) && FACTS.glare(c, o.d, spot(c), o.t, o.e) && `${FACTS.glare(c, o.d, spot(c), o.t, o.e)}을 보면 눈부실 수 있어요. 선글라스를 챙기세요`, dusk && end > dusk && (o.t >= dusk ? "해가 진 뒤라 조명이 필요해요" : `${dusk}에 해가 져요`),
     ps.length && `${won(Math.min(...ps))}${ps.some(p => p !== ps[0]) ? "부터" : ""}, 넷이면 한 사람 ${won(Math.ceil(Math.min(...ps) / 4))}`, o.fresh && "하루 안에 새로 난 자리예요", !o.free && "남은 자리와 시간은 예약 페이지에서 확인해 주세요"].filter(Boolean);
   // 여러 면이 비었으면 면마다 예약 버튼을 둔다
   const book = o.xs.length > 1 ? o.xs.map(i => [courtNo(i.x.n || ""), i]).sort((a, b) => a[0].localeCompare(b[0], "ko", { numeric: true })) : [["", i]];
@@ -648,9 +650,11 @@ function dayWx(c, o) {
 }
 // 자리를 바꿔 누를 때는 표를 그대로 두고 달라지는 곳만 다시 그린다
 function drawSeat(c, t = seatsOf(c)) {
-  const o = seat.k && t.cells.get(seat.k); $("#seatbox").innerHTML = seatBox(c, t); $("#nearby").innerHTML = nearBy(c, o); $("#daywx").innerHTML = dayWx(c, o);
+  const o = seat.k && t.cells.get(seat.k); $("#seatbox").innerHTML = seatBox(c, t); $("#nearby").innerHTML = nearBy(c, o); $("#daywx").innerHTML = dayWx(c, o); about(c);
   document.querySelectorAll("[data-seat]").forEach(b => b.setAttribute("aria-pressed", b.dataset.seat === seat.k));
 }
+// 코트 환경(facts.js). 회원의 답이 도착하면 reviews.js가 다시 부른다
+const about = c => { const el = $("#about"); if (el) el.innerHTML = FACTS.html(c, { d: sel, p: spot(c), add: c.custom ? "" : globalThis.REVIEWS?.add?.() || "" }); };
 const mapLinks = c => [["네이버 지도", naver(c)], ["카카오맵", "https://map.kakao.com/link/search/" + encodeURIComponent((c.kr && !c.name.startsWith(c.area) ? c.area + " " : "") + c.name)]].map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`).join(" · ");
 function courtSheet(c, d = "", at = "") {
   const t = seatsOf(c), cells = [...t.cells.values()], free = cells.filter(o => o.free), pool = free.length ? free : cells, me = myTime(c), opt = { hit: me.hit, km: km(c) };
@@ -663,7 +667,7 @@ function courtSheet(c, d = "", at = "") {
   const state = L ? `<b>2주 안에 빈자리 ${n}개</b> · ${ago(L.at)} 확인${n && !pickd ? `<br>${esc(dayWord(sel))}에는 칠 수 있는 자리가 없어요. 다른 날을 눌러 보세요.` : ""}` : cells.length ? "빈 날짜까지만 알 수 있어요" : c.auto && readNow(c) && !wide.length ? "2주 안에 열린 접수가 없어요" : wide.length ? "" : "이 코트는 앱이 빈자리를 읽지 못해요";
   open(c.name, `<div class="top1">${thumb(c)}<p>${kmPill(c)} ${facts(c)}${mine.length ? `<br><span class="mine"><i class="ball"></i>여기서 ${mine.length}번 쳤어요. 마지막은 ${esc(dayWord(mine[0].d))}</span>` : ""}</p></div>
   <div class="quick">${canAlert(c) ? `<button data-alert="${esc(c.id)}"${r ? ' class="on"' : ""}>${r ? "알림 " + esc(ruleText(r)) : "빈자리 나면 알림"}</button>` : ""}<a href="${esc(naver(c))}" target="_blank" rel="noopener">길찾기</a><button data-copy="${esc(c.id)}">공유할 글 복사</button></div>
-  <div id="seatbox"></div>${state ? `<p class="state">${state}</p>` : ""}${cells.length ? grid(c, t) : ""}${wide.length ? `<h3>${dayText(sel)} 접수 중</h3><p class="sub">빈자리는 예약 페이지에서 확인해 주세요.</p>${axis}${bar(wide)}${slots(wide)}` : ""}${page}
+  <div id="seatbox"></div>${state ? `<p class="state">${state}</p>` : ""}${cells.length ? grid(c, t) : ""}${wide.length ? `<h3>${dayText(sel)} 접수 중</h3><p class="sub">빈자리는 예약 페이지에서 확인해 주세요.</p>${axis}${bar(wide)}${slots(wide)}` : ""}${page}<section id="about"></section>
   <div class="cols"><div><div id="nearby"></div><div id="daywx"></div>${o.length ? `<h3>다음 오픈</h3>${o.slice(0, 3).map(openRow).join("")}` : ""}</div><div>
   <h3>정보</h3>${partRows(c)}<dl>${[["실내외", c.indoor === "both" ? "실내와 실외가 모두 있음" : c.indoor === true ? "실내" : c.indoor === false ? "실외" : "확인하지 못함. 가기 전에 물어보세요"], ["대관", rentLong[c.rent]], ["가격", partRows(c) ? "" : c.priceText || (fees.length ? `지금 빈자리는 한 번에 ${[...new Set([fees[0], fees.at(-1)])].map(n => n.toLocaleString("ko")).join("~")}원` : "") || (c.kr ? "확인하지 못함" : c.kind === "lesson" ? "전화로 확인" : "예약 페이지에서 확인")], ["코트", c.courts], ["메모", c.note]].filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}${c.phone ? `<dt>전화</dt><dd><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></dd>` : ""}<dt>지도</dt><dd>${mapLinks(c)}${rough === 3 ? `<br><span class="sub">정확한 위치를 아직 몰라서 거리를 시·군·구 중심으로 쟀어요. 앱 지도에는 핀이 없어요.</span>` : rough ? `<br><span class="sub">앱 지도의 핀은 ${rough === 2 ? "동네 중심" : "근처"}이라 실제 위치와 다를 수 있어요.</span>` : ""}</dd>${safeUrl(c.src) ? `<dt>출처</dt><dd><a href="${esc(c.src)}" target="_blank" rel="noopener">정보를 확인한 곳</a></dd>` : ""}</dl></div></div>
   ${spot(c) && rough !== 3 ? `<button class="go alt wide" data-choose="${esc(c.id)}">지도에서 위치 보기</button>` : ""}<button class="go alt wide" data-book="${esc(c.id)}">예약했어요, 적어 두기</button>${c.custom ? `<button class="txt" data-del="${esc(c.id)}">이 코트 삭제</button>` : globalThis.REVIEWS ? `<section id="rv" data-c="${esc(c.id)}"></section>` : ""}`, star(c));
@@ -719,7 +723,7 @@ document.addEventListener("click", e => {
     remember({ quick: "mine" }); draw(); if (globalThis.ALERTS?.saved()) return; if (DATA) subsSheet(id); else { sheet.close(); toast("저장했어요. 1시간마다 확인해 대화방으로 알려 드려요."); }
   }
   else if (has("delalert")) { const { [d.delalert]: r, ...rest } = prefs.alerts, off = [...(r.on || []), ...(r.off || [])]; prefs.alerts = rest; save(); draw(); if (off.length) open("알림을 지웠어요", dropList(off) + `<button class="go wide" data-close>확인</button>`); else { sheet.close(); toast("알림을 지웠어요."); } }
-  else if (has("played")) { const x = prefs.bookings.find(x => x.id === d.played); if (x) x.done = true; save(); draw(); const st = streak(plays().map(b => b.d)); toast(st.n > 1 ? `${st.n}주 연속이에요!` : "기록했어요."); }
+  else if (has("played")) { const x = prefs.bookings.find(x => x.id === d.played); if (x) x.done = true; save(); draw(); const st = streak(plays().map(b => b.d)); toast(st.n > 1 ? `${st.n}주 연속이에요!` : "기록했어요."); const c = x && [...courts().values()].find(c => c.name === x.name); if (c && !c.custom) globalThis.REVIEWS?.ask?.(c.id); }
   else if (has("missed")) { const x = prefs.bookings.find(x => x.id === d.missed); if (x) x.done = false; save(); draw(); }
   else if (has("log")) bookSheet("", true);
   else if (has("plays")) playsSheet();
@@ -806,7 +810,7 @@ addEventListener("claude:export", e => { if (tab() === "find") e.detail.setRows(
 // 앱 이름은 index.html의 <title> 한 곳에서만 정한다
 // alerts.js처럼 따로 나눈 파일이 쓰는 것
 let reload = () => {};
-globalThis.APP = { court: id => courtSheet(courts().get(id)), courts, rules, ruleText, dayText, ago, esc, safeUrl, open, toast, draw, live: () => live, feed: () => feed || [], close: () => sheet.close(), reload: () => reload(), ntfy: () => rules().length ? open("ntfy로 받기", `<p class="sub">ntfy는 무료 알림 앱이에요. 코트마다 연결해 주세요.</p>` + rules().map(([id]) => `<div class="line"><div><h3>${esc(courts().get(id).name)}</h3></div><button class="go alt" data-subs="${esc(id)}">연결하기</button></div>`).join("")) : alertsSheet() };
+globalThis.APP = { court: id => courtSheet(courts().get(id)), about: id => { if (seat?.c === id) about(courts().get(id)); }, courts, rules, ruleText, dayText, ago, esc, safeUrl, open, toast, draw, live: () => live, feed: () => feed || [], close: () => sheet.close(), reload: () => reload(), ntfy: () => rules().length ? open("ntfy로 받기", `<p class="sub">ntfy는 무료 알림 앱이에요. 코트마다 연결해 주세요.</p>` + rules().map(([id]) => `<div class="line"><div><h3>${esc(courts().get(id).name)}</h3></div><button class="go alt" data-subs="${esc(id)}">연결하기</button></div>`).join("")) : alertsSheet() };
 $("h1.sr").textContent = $("#name").textContent = document.title;
 draw();
 MAP.start($("#map"), prefs.loc).then(m => {
@@ -837,7 +841,7 @@ async function sendRequest(o) {
     db.doc("feed/main").onSnapshot(s => { feed = s.exists ? s.data().items || [] : []; draw(); }, () => {});
     try { const p = await db.doc("prefs/main").get(); if (p.exists) prefs = { ...blank, ...JSON.parse(JSON.stringify(p.data())) }; if (p.exists) recall(); loaded = !p.metadata?.fromCache; draw(); if (p.exists && map) look([prefs.loc.lat, prefs.loc.lon], near()); } catch {}
   } else {
-    const load = async () => { try { const r = await fetch(DATA || "/api/live", { cache: "no-cache" }); if (r.ok) { const j = await r.json(); live = j.live; feed = j.feed; wx = j.weather || null; globalThis.ALERTS?.data(j); draw(); } } catch {} };
+    const load = async () => { try { const r = await fetch(DATA || "/api/live", { cache: "no-cache" }); if (r.ok) { const j = await r.json(); live = j.live; feed = j.feed; wx = j.weather || null; rated = j.stars?.m || {}; globalThis.ALERTS?.data(j); draw(); } } catch {} };
     reload = load; load(); setInterval(load, 6e4);
   }
 })();

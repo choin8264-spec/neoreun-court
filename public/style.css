@@ -169,3 +169,6 @@ body:not([data-tab=find]){--gut:max(20px,calc(50vw - 420px));& .cards{grid-templ
 #pickbar{left:var(--side)}#aim{left:calc(50% + var(--side)/2);top:50%}dialog{margin:auto;border-radius:22px}}
 @media(max-width:350px){:root{--gut:12px}.court{grid-template-columns:72px minmax(0,1fr);gap:0 12px;padding:12px}.thumb{width:72px;height:88px}.thumb em{left:4px;top:4px;padding:1px 6px}.times{margin-inline-start:-84px}.score div{padding:0 12px}.score dd{font-size:30px}.week em{display:none}.found.week button{grid-template-columns:minmax(0,1fr) 20px 46px}.nextopen b{font-size:26px}#name{font-size:19px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* 코트 환경 (facts.js) */
+#about .fx{gap:12px 16px;margin:8px 0 12px}.fx dd span{display:block;font-weight:600}.fx dd small{display:block;font-size:13px;color:var(--dim)}.fx small+span{margin-top:6px}#about .acts{flex-wrap:wrap}.rt{color:var(--clay);font-weight:700}
