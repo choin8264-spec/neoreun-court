@@ -26,7 +26,7 @@ h1,h2,h3{margin:0;letter-spacing:-.035em}h2{font-size:20px;line-height:1.3;font-
 #base{flex:0 1 auto;min-height:44px;padding:0 4px;border:0;background:none;font-size:15px;font-weight:600;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#base::after{content:"";display:inline-block;width:6px;height:6px;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 3px 3px 7px}
 #streak{margin-inline-start:auto;flex:none;display:flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:18px;background:var(--bg);color:inherit;font-size:14px;font-weight:700;text-decoration:none;white-space:nowrap}
 .ball{display:inline-block;width:14px;height:14px;border-radius:50%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none' stroke='%23fff' stroke-width='2.500'%3E%3Cpath d='M4 3q7 11 0 22M24 3q-7 11 0 22'/%3E%3C/svg%3E") center/100% 100% var(--ball);flex:none;box-shadow:inset 0 0 0 1px #17181a1f}
-body:not([data-tab=find]):not([data-tab=map-view]) :is(#lawn,#next,#sky,#slot){display:none}
+body:not([data-tab=find]):not([data-tab=map-view]) :is(#lawn,#next,#sky,#warm,#slot){display:none}
 body:not([data-tab=map-view]) :is(#grip,#sum,#top,#tools){display:none}
 #tabs{position:fixed;inset:auto 0 0;z-index:5;height:var(--tab);display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg);border-top:1px solid var(--line)}
 #tabs a{position:relative;display:grid;justify-items:center;align-content:center;gap:2px;color:var(--dim);text-decoration:none;font-weight:600;font-size:13px}#tabs svg{width:24px;height:24px}#tabs [aria-current]{color:var(--clay);font-weight:700}
@@ -40,6 +40,10 @@ body:not([data-tab=map-view]) :is(#grip,#sum,#top,#tools){display:none}
 
 /* 찾기 도구: 첫 화면에서는 목록 안에, 지도에서는 지도 위에 놓인다 */
 #slot,#slot #finder{display:contents}
+/* 실내·실외: 첫 화면에서 가장 크게 고르는 버튼. 날씨가 나쁜 날에는 위에 실내를 권하는 연두 띠가 나온다 */
+#io{display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:4px;margin-top:12px;padding:4px;border-radius:18px;background:var(--key2)}#io button{min-height:46px;padding:0 4px;border:0;border-radius:14px;background:none;font-size:17px;font-weight:700;color:var(--dim)}#io small{font-size:14px;color:var(--clay)}#io [aria-pressed=true]{background:var(--night);color:#fff}#io [aria-pressed=true] small{color:var(--ball)}#top #io{margin:0 0 6px}#top #io button{min-height:40px}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) #io [aria-pressed=true]{background:#f3f3f1;color:#17181a}:root:not([data-theme=light]) #io [aria-pressed=true] small{color:#b8431c}}:root[data-theme=dark] #io [aria-pressed=true]{background:#f3f3f1;color:#17181a}:root[data-theme=dark] #io [aria-pressed=true] small{color:#b8431c}
+#warm button{display:flex;align-items:center;gap:12px;width:100%;margin-top:10px;padding:12px 12px 12px 16px;border:0;border-radius:var(--r);background:var(--ball);color:#17181a;text-align:start;font-size:14px}#warm span{flex:1}#warm b{display:block;font-size:17px;line-height:1.35;font-weight:800;letter-spacing:-.04em}#warm i{flex:none;font-style:normal;font-size:15px;font-weight:700;padding:10px 16px;border-radius:14px;background:#17181a;color:#fff}
 .find{display:flex;gap:8px;margin:12px 0 10px}/* 검색란은 흰 버튼들 사이에서 눈에 띄게 주황 테두리와 바탕을 쓴다 */
 .search{flex:1;display:flex;align-items:center;gap:0;height:50px;border:2px solid var(--clay);border-radius:25px;background:var(--clay2);padding:0 5px 0 15px}.search svg{width:21px;height:21px;flex:none;color:var(--clay);stroke-width:2.4}
 .search input{flex:1;height:46px;border:0;background:none;padding:0 10px;outline:0}.search input::placeholder{color:var(--clay);opacity:1;font-weight:600}.search:focus-within{background:var(--bg);box-shadow:0 0 0 3px var(--clayline)}.search input::-webkit-search-cancel-button{display:none}#clear{width:40px;height:40px;border:0;background:none;color:var(--dim)}
@@ -58,7 +62,7 @@ body:not([data-tab=map-view]) :is(#grip,#sum,#top,#tools){display:none}
 .cal button[aria-pressed=true]{background:var(--night)}.cal [aria-pressed=true] b{color:#fff}.cal [aria-pressed=true] :is(small,.sg){color:var(--ball)}
 .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*var(--gut));padding:0 var(--gut) 8px}
 .chips button,.pick button{flex:none;min-height:40px;padding:0 14px;border:0;border-radius:20px;background:var(--bg);font-size:15px;font-weight:600}
-.zone{margin:14px 0 -16px;font-size:14px;font-weight:600;color:var(--clay)}#regions [aria-pressed=true]:not(:first-child)::before{content:"";display:inline-block;width:5px;height:10px;margin:0 8px 1px 2px;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.under .sub{margin:0}.zone{margin:14px 0 -16px;font-size:14px;font-weight:600;color:var(--clay)}#regions [aria-pressed=true]:not(:first-child)::before{content:"";display:inline-block;width:5px;height:10px;margin:0 8px 1px 2px;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .pick{display:flex;flex-wrap:wrap;gap:8px}.pick button{min-height:44px;border-radius:22px;background:var(--soft)}
 :is(.chips,.pick) button[aria-pressed=true]{background:var(--clay2);color:var(--clay);font-weight:700;box-shadow:inset 0 0 0 1.5px var(--clay)}
 
@@ -110,7 +114,7 @@ body:not([data-tab=map-view]) :is(#grip,#sum,#top,#tools){display:none}
 /* 지도 탭 */
 #top{position:fixed;inset:0 0 auto;z-index:3;padding:8px var(--gut) 0;background:var(--page);box-shadow:var(--sh)}#top .find{margin:0 0 6px}#top :is(#regions,.sg){display:none}#top .where{position:static}#top #days{padding-bottom:6px}#top #days button{min-height:62px;padding:4px 0}#top #cal{max-height:44dvh;overflow-y:auto}
 #tools{position:fixed;right:12px;z-index:2;display:grid;gap:10px;bottom:calc(var(--tab) + var(--open,90px) + 14px)}#tools>*{border-radius:14px;background:var(--bg);box-shadow:var(--sh);border:0}#tools button{width:46px;height:46px;display:grid;place-items:center;font-size:24px}#tools div button{border:0;background:none}#tools div button+button{border-top:1px solid var(--line)}#gps svg{width:24px;height:24px}
-[data-tab=map-view] #panel{inset:auto 0 var(--tab);height:var(--open,90px);border-radius:20px 20px 0 0;box-shadow:0 -4px 20px #17181a26;transition:height .25s cubic-bezier(.2,.8,.3,1)}[data-tab=map-view] #panel.drag{transition:none}[data-tab=map-view] :is(#lawn,#next,#sky){display:none}[data-tab=map-view] #view{padding-top:4px}
+[data-tab=map-view] #panel{inset:auto 0 var(--tab);height:var(--open,90px);border-radius:20px 20px 0 0;box-shadow:0 -4px 20px #17181a26;transition:height .25s cubic-bezier(.2,.8,.3,1)}[data-tab=map-view] #panel.drag{transition:none}[data-tab=map-view] :is(#lawn,#next,#sky,#warm){display:none}[data-tab=map-view] #view{padding-top:4px}
 #grip{flex:none;height:22px;border:0;background:none;touch-action:none;display:grid;place-items:center;cursor:grab;width:100%}#grip::before{content:"";width:40px;height:4px;border-radius:2px;background:light-dark(#c3c7ca,#55595e)}
 #sum{flex:none;display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 var(--gut) 14px}#sum b{font-size:18px;font-weight:800;letter-spacing:-.04em}#sum span{font-size:14px;color:var(--dim)}
 body:not([data-tab=map-view]) #map{visibility:hidden}
