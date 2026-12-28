@@ -10,6 +10,7 @@ import { weather } from "./weather.mjs";
 import { requests } from "./requests.mjs";
 import { alarm, forget, note, vapidKeys } from "./alarm.mjs";
 import { tidyPlays } from "./plays.mjs";
+import { stars } from "./stars.mjs";
 import { account, connect, inSeoul, release } from "./firebase.mjs";
 
 const HOUR = 36e5;
@@ -62,17 +63,18 @@ if (process.argv[1]?.endsWith("tick.mjs")) {
   let asked = old.asked || "";
   if (process.env.GH_TOKEN && process.env.GITHUB_REPOSITORY) try { const q = await requests({ since: asked, token: process.env.GH_TOKEN, repo: process.env.GITHUB_REPOSITORY }); asked = q.since; if (q.made) console.log("새 코트 요청", q.made + "건"); } catch (e) { console.log("::warning::코트 요청을 옮기지 못함: " + e.message); }
   // 앱에서 켠 알림. 비밀 값이 없으면 건너뛰고, Firebase가 멈춰도 빈자리 확인과 ntfy는 계속한다. 앱은 live.json의 push를 보고 켜기 버튼을 보여 준다
-  let phone = old.push || null, tidied = old.tidied || "", guard = old.guard || "";
+  let phone = old.push || null, tidied = old.tidied || "", guard = old.guard || "", rated = old.stars || null;
   if (process.env.FIREBASE_SERVICE_ACCOUNT) try {
     const db = await connect(account(process.env.FIREBASE_SERVICE_ACCOUNT)), law = await readFile(new URL("../firebase/firestore.rules", import.meta.url), "utf8"), mark = db.project + " seoul " + createHash("sha256").update(law).digest("hex").slice(0, 16);
     // 보안 규칙이 바뀌었으면 먼저 올린다. 올리지 못하면 앱에 켜기 버튼을 보여 주지 않는다
     if (guard !== mark) { phone = null; await inSeoul(db); await release(db, law); guard = mark; console.log("보안 규칙을 올렸습니다."); }
+    try { rated = await stars(db, rated, now); } catch (e) { console.log("::warning::별점을 모으지 못함: " + e.message); }
     const keys = await vapidKeys(db); phone = { project: db.project, key: keys.pub };
     if (!quiet(now)) { const r = await alarm(db, news, { keys, now, sub: `https://github.com/${process.env.GITHUB_REPOSITORY || "choin8264-spec/neoreun-court"}` }); console.log(`앱 알림 ${r.people}명에게 ${r.sent}개`); if (r.failed) console.log(`::warning::앱 알림 ${r.failed}개를 보내지 못했습니다.`); }
     if (tidied !== now.toISOString().slice(0, 10)) { await forget(db, now); await tidyPlays(db, now); tidied = now.toISOString().slice(0, 10); }
   } catch (e) { console.log("::warning::앱 알림을 보내지 못함: " + e.message); } else phone = null;
   await mkdir(dir, { recursive: true });
-  await writeFile(file, JSON.stringify({ at: now.toISOString(), live, weather: sky, asked, push: phone, tidied, guard, feed: feedOf({ items: old.feed || [] }, news, now.toISOString()).items }));
+  await writeFile(file, JSON.stringify({ at: now.toISOString(), live, weather: sky, asked, push: phone, tidied, guard, stars: rated, feed: feedOf({ items: old.feed || [] }, news, now.toISOString()).items }));
   for (const [k, v] of Object.entries(live)) console.log(k, v.ok ? v.items.length + "건" : "::warning::" + k + " 읽지 못함: " + v.err);
   if (news.length && !quiet(now)) { const all = messages(news), failed = await push(all.slice(0, MAX_PUSH), NTFY_TOKEN); if (all.length > MAX_PUSH) console.log(`::warning::한 번에 보낼 수 있는 수를 넘어 알림 ${all.length - MAX_PUSH}개를 뺐습니다.`); if (failed) console.log("::warning::알림 " + failed + "개를 보내지 못했습니다."); }
   if (!Object.values(live).some(v => v.ok)) process.exitCode = 1;
