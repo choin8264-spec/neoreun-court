@@ -23,11 +23,12 @@ async function save() {
 
 // ── 화면 상태 ──
 let sel = today(), month = sel.slice(0, 7), calOpen = false, mode = "list", limit = 30, chosen = null, map = null, soonView = true;
-const clean = { kind: "", io: "", region: "", week: "", fav: false, mine: false, alert: false, openOnly: true, am: false, pm: false, eve: false, areas: [], sort: "near", priced: false, residents: false };
+const clean = { kind: "", io: "", regions: [], week: "", fav: false, mine: false, alert: false, openOnly: true, am: false, pm: false, eve: false, areas: [], sort: "near", priced: false, residents: false };
 const f = { ...clean }; let mapOpen = false;
 // 지난번에 고른 조건을 다음에도 그대로 (실내외, 지역, 정렬)
-const KEEP = ["io", "region", "areas", "sort", "residents"];
-const recall = () => { for (const k of KEEP) if (prefs.view?.[k] != null) f[k] = prefs.view[k]; };
+const KEEP = ["io", "regions", "areas", "sort", "residents"];
+// 지역을 하나만 고르던 때 저장한 값(region)도 이어받는다
+const recall = () => { for (const k of KEEP) if (prefs.view?.[k] != null) f[k] = prefs.view[k]; if (!prefs.view?.regions && prefs.view?.region) f.regions = [prefs.view.region]; };
 const remember = more => { prefs.view = { ...prefs.view, ...Object.fromEntries(KEEP.map(k => [k, f[k]])), ...more }; save(); };
 recall();
 
@@ -80,6 +81,11 @@ function regionOf(a) {
   const p = AREAS[a]; let best = "", bd = 30; if (p) for (const [b, k] of Object.entries(REGIONS).flatMap(([k, [, as]]) => as.split(",").map(b => [b, k]))) { const q = AREAS[b], d = q ? MAP.km({ lat: p[0], lon: p[1] }, { lat: q[0], lon: q[1] }) : 99; if (d < bd) { bd = d; best = k; } }
   regionCache.set(a, best); return best;
 }
+// 고른 지역: 지역 묶음과 구·시를 함께 고를 수 있고, 그 가운데 어디든 맞으면 된다
+const zoned = () => f.regions.length + f.areas.length > 0;
+const inZone = a => f.regions.includes(regionOf(a)) || f.areas.includes(a);
+const inRegion = k => f.areas.filter(a => regionOf(a) === k);
+const zoneNames = () => [...f.regions.map(k => REGIONS[k]?.[0]), ...f.areas].filter(Boolean);
 const query = () => $("#q").value.replace(/\s+/g, "").toLowerCase();
 // 띄어 쓴 낱말이 모두 들어 있으면 찾은 것으로 본다. "부산 실내", "강원도"처럼 지역 묶음 이름으로도 찾는다
 const flat = t => t.replace(/\s+/g, "").toLowerCase(), texts = new WeakMap();
@@ -92,7 +98,7 @@ function pass(c, extra = "") {
   const q = query();
   if (q && !hits(c, extra)) return false;
   if (f.kind ? c.kind !== f.kind : c.kind === "lesson" && !isFav(c.id) && !q) return false;
-  return !(f.fav && !isFav(c.id)) && ioHas(c, f.io) && !(f.region && regionOf(c.area) !== f.region) && !(f.areas.length && !f.areas.includes(c.area)) && !(f.priced && c.price == null);
+  return !(f.fav && !isFav(c.id)) && ioHas(c, f.io) && !(zoned() && !inZone(c.area)) && !(f.priced && c.price == null);
 }
 const order = (a, b) => (f.sort === "price" ? (priceOf(a) ?? 1e9) - (priceOf(b) ?? 1e9) : 0) || (f.sort === "name" ? 0 : km(a) - km(b)) || a.name.localeCompare(b.name, "ko");
 
@@ -321,12 +327,16 @@ const V = {
   find() {
     let { gs, maybe, rest } = found(); const q = query();
     // 고른 지역이나 내 위치 50km 안에 빈자리를 읽는 코트가 없으면 먼 곳의 빈자리 대신 그 지역의 코트를 보여 준다
-    const zone = c => f.region ? regionOf(c.area) === f.region : f.areas.length ? f.areas.includes(c.area) : km(c) <= 50, read = new Set(Object.values(live).flatMap(L => L.covers || []));
-    const blind = !!Object.keys(live).length && !q && !f.fav && !f.mine && !f.alert && !["private", "lesson"].includes(f.kind) && ![...courts().values()].some(c => (c.auto || read.has(c.id)) && zone(c)), around = blind ? rest.filter(zone) : rest;
+    const zone = c => zoned() ? inZone(c.area) : km(c) <= 50, read = new Set(Object.values(live).flatMap(L => L.covers || []));
+    const reads = c => c.auto || read.has(c.id);
+    const blind = !!Object.keys(live).length && !q && !f.fav && !f.mine && !f.alert && !["private", "lesson"].includes(f.kind) && ![...courts().values()].some(c => reads(c) && zone(c)), around = blind ? rest.filter(zone) : rest;
     if (blind) { gs = []; maybe = []; rest = around; }
+    // 여러 지역을 골랐을 때, 그 가운데 빈자리를 읽지 못하는 곳은 따로 알려 준다
+    const seenIn = new Set([...courts().values()].filter(reads).flatMap(c => [c.area, regionOf(c.area)])), unread = blind || !Object.keys(live).length ? [] : [...f.regions.filter(k => !seenIn.has(k)).map(k => REGIONS[k]?.[0]), ...f.areas.filter(a => !seenIn.has(a))].filter(Boolean);
     const only = onlyOpen() && !blind, seen = Object.values(live).filter(L => L.ok && L.covers).map(L => +new Date(L.at)), nw = newItems().length; let h = "";
     // 찾은 것이 하나도 없으면 빈 목록 대신 코트를 알려 달라고 한다
     if (q && !gs.length && !maybe.length && !rest.length) return `<div class="box"><p><strong>찾는 코트가 목록에 없어요.</strong></p><button class="go alt wide" data-reset>검색과 조건 지우기</button></div>` + askCourt() + footer();
+    if (zoned()) h += `<p class="zone">${esc(zoneNames().join(", "))}에서 찾고 있어요</p>`;
     if (blind) h += `<div class="box"><p><strong>이 지역은 아직 빈자리를 읽지 못해요.</strong></p><p>코트마다 예약 페이지나 지도에서 확인해 주세요. 빈자리는 지금 서울과 경기 일부에서 보여 드려요.</p>${rest.length ? "" : "<p>이 조건에 맞는 공공·사설 코트는 목록에 없어요. 레슨장도 눌러 보세요.</p>"}</div>`;
     else if (gs.length || !(q || ["private", "lesson"].includes(f.kind))) {
       h += `<div class="head"><h2>${soonView ? "빈자리 코트" : (sel === today() ? "오늘" : +sel.slice(8) + "일") + " 빈자리"} <em>${gs.length}곳</em></h2>${soonView ? "" : `<button class="txt" data-mode="${mode === "table" ? "list" : "table"}">${mode === "table" ? "목록" : "시간표"}</button>`}<a class="tomap" href="#map-view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-2.500 6 2.500 6-2.500v14.500L15 20.500 9 18l-6 2.500z"/><path d="M9 3.500V18M15 6v14.500"/></svg>지도 보기</a></div>
@@ -335,7 +345,7 @@ const V = {
       else if (!Object.keys(live).length) h += `<div class="box"><p><strong>예약 정보를 불러오는 중이에요.</strong></p></div>`;
       else h += `<div class="box"><p><strong>${f.alert ? "내 알림에 맞는 빈자리가 아직 없어요." : "이 조건에 맞는 빈자리가 없어요."}</strong></p><p>${soonView ? "앞으로 2주를 모두 찾아봤어요." : "다른 날짜를 누르거나 조건을 줄여 보세요."}</p>${anyFilter() ? `<button class="go alt wide" data-reset>조건 모두 지우기</button>` : ""}</div>`;
     }
-    if (only) { const n = maybe.length + rest.length; if (n) h += `<button class="rest" data-f="openOnly"><b>직접 확인할 코트 ${n}곳 더 보기</b><span>앱이 빈자리를 읽지 못하거나 지금 자리가 없는 곳이에요</span></button>`; }
+    if (only) { const n = maybe.length + rest.length; if (n) h += `<button class="rest" data-f="openOnly"><b>직접 확인할 코트 ${n}곳 더 보기</b><span>${unread.length ? esc(unread.join(", ")) + ": 아직 앱이 빈자리를 읽지 못하는 지역이에요" : "앱이 빈자리를 읽지 못하거나 지금 자리가 없는 곳이에요"}</span></button>`; }
     else {
       if (maybe.length) h += `<div class="head"><h2>접수 중, 빈자리는 미확인 <em>${maybe.length}곳</em></h2></div><p class="sub">이미 다 찼을 수 있어요. 누르면 예약 사이트가 열려요.</p>` + cards(maybe.slice(0, limit).map(g => card(g[0].c, g)));
       const lost = f.io ? [...courts().values()].filter(c => { const k = f.io; f.io = ""; const y = c.indoor == null && pass(c); f.io = k; return y; }).length : 0;
@@ -422,7 +432,7 @@ function subsSheet(id) {
 }
 // 켠 것으로 기억한다. 실제로 구독했는지는 ntfy 안의 일이라 앱이 알 수 없다
 function markOn(id, t) { const r = prefs.alerts[id]; if (r && !r.on?.includes(t)) { r.on = [...(r.on || []), t]; save(); } }
-const anyFilter = () => f.kind || f.io || f.region || f.week || f.fav || f.mine || f.alert || f.am || f.pm || f.eve || f.areas.length || f.priced || $("#q").value;
+const anyFilter = () => f.kind || f.io || zoned() || f.week || f.fav || f.mine || f.alert || f.am || f.pm || f.eve || f.priced || $("#q").value;
 // 넓은 화면은 첫 화면 옆에 지도가 늘 있으므로 지도 탭이 따로 없다
 const tab = () => { const h = location.hash.slice(1); return !Object.hasOwn(V, h) || (h === "map-view" && wideScreen.matches) ? "find" : h; };
 
@@ -448,10 +458,9 @@ function drawDays() {
 const DRAWN = () => { courtCache = null; kmMemo = new Map(); dayCache = new Map(); };
 function drawFinder() {
   const onMap = tab() === "map-view", keep = ["#regions", "#conds"].map(s => [s, $(s).scrollLeft]);
-  $("#clear").hidden = !$("#q").value; const nf = f.areas.length + f.priced + f.residents + (f.sort === "name");
+  $("#clear").hidden = !$("#q").value; const nf = f.regions.length + f.areas.length + f.priced + f.residents + (f.sort === "name");
   $("#filter").setAttribute("aria-pressed", !!nf); $("#filter span").textContent = nf ? "필터 " + nf : "필터";
-  const dist = k => Math.min(...REGIONS[k][1].split(",").map(kmArea));
-  $("#regions").innerHTML = [["", "전체"], ...Object.keys(REGIONS).sort((a, b) => dist(a) - dist(b)).map(k => [k, REGIONS[k][0]])].map(([k, t]) => `<button data-region="${k}" aria-pressed="${f.region === k}">${t}</button>`).join("");
+  $("#regions").innerHTML = [["", "전체"], ...byDist().map(k => [k, REGIONS[k][0]])].map(([k, t]) => `<button data-region="${k}" aria-pressed="${k ? f.regions.includes(k) || inRegion(k).length > 0 : !zoned()}">${t}${k && inRegion(k).length ? ` ${inRegion(k).length}` : ""}</button>`).join("");
   const flag = (k, t, on = f[k]) => `<button data-f="${k}" aria-pressed="${!!on}">${t}</button>`, set = (k, v, t) => `<button data-set="${k}:${v}" aria-pressed="${f[k] === v}">${t}</button>`;
   $("#conds").innerHTML = (canOnly() ? flag("openOnly", "빈자리만", onlyOpen()) : "") + (rules().length ? flag("alert", "내 알림") : "") + set("io", "in", "실내") + set("io", "out", "실외") + (soonView ? set("week", "we", "주말") + set("week", "wd", "평일") : "") + flag("am", "아침") + flag("pm", "낮") + flag("eve", "저녁") + set("kind", "public", "공공") + set("kind", "private", "사설") + set("kind", "lesson", "레슨장") + flag("fav", "즐겨찾기") + flag("mine", "내 조건");
   for (const [s, x] of keep) $(s).scrollLeft = x;
@@ -498,6 +507,11 @@ function spread(h) {
   const b = L.latLngBounds(h.cs.map(c => { const s = spot(c); return [s.lat, s.lon]; }));
   if (map.getZoom() < 16 && b.getNorthEast().distanceTo(b.getSouthWest()) > 60) return look(b.getCenter(), Math.min(16, map.getZoom() + 2));
   open(`이 자리 ${h.cs.length}곳`, cards(h.cs.sort(order).map(c => row(c, { data: "choose" }))));
+}
+// 넓은 화면에서는 고른 지역이 모두 보이게 지도를 맞춘다
+function fitZone() {
+  if (!map || tab() !== "find" || !wideScreen.matches) return;
+  const at = [...f.regions.flatMap(k => REGIONS[k]?.[1].split(",") || []), ...f.areas].map(a => AREAS[a]).filter(Boolean); if (at.length) map.fitBounds(at, { padding: [60, 60], maxZoom: 12 });
 }
 const near = () => wideScreen.matches ? 12 : 11;
 const covered = () => tab() === "map-view" ? $("#panel").offsetHeight : 0;
@@ -546,8 +560,8 @@ const sheet = $("#sheet");
 function open(title, html, side = "") { sheet.className = side ? "full" : ""; $("#sheetin").innerHTML = `<div class="sh"><h2 tabindex="-1" autofocus>${esc(title)}</h2>${side}<button class="x" data-close aria-label="닫기">✕</button></div>${html}`; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
 const pick = (name, opts, on) => `<div class="pick" data-pick="${name}">${opts.map(([v, t]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${on.includes(v)}">${esc(t)}</button>`).join("")}</div>`;
 const picked = n => [...document.querySelectorAll(`[data-pick="${n}"] [aria-pressed=true]`)].map(b => b.dataset.v);
-// 전국의 시군구를 다 늘어놓지 않고, 고른 지역 안이나 가까운 곳만 보여 준다
-const areaNear = () => { const all = areaList(); return f.region ? all.filter(([a]) => regionOf(a) === f.region) : all.filter(([a], i) => i < 30 || f.areas.includes(a)); };
+// 전국의 시군구를 다 늘어놓지 않고, 고른 지역 안이나 가까운 곳만 보여 준다. 이미 고른 곳은 늘 남긴다
+const areaNear = (ks, on) => areaList().filter(([a], i) => on.includes(a) || (ks.length ? ks.includes(regionOf(a)) : i < 30));
 const areaList = () => [...new Set([...courts().values()].map(c => c.area).filter(Boolean))].sort((a, b) => kmArea(a) - kmArea(b) || a.localeCompare(b, "ko")).map(a => [a, a]);
 const rentLong = { once: "하루 단위로 예약 가능", regular: "매주 같은 시간을 빌리는 정기대관. 1회 대관은 문의", hourly: "시간제 연습 이용 가능 확인", lesson: "홈페이지에 레슨만 안내됨", ask: "공개된 대관 안내를 찾지 못함. 가기 전에 전화로 확인", new: "코트를 빌려 주는지 아직 확인하지 못함. 가기 전에 물어보세요", pub: "예약 방법과 다른 지역 주민의 이용 여부를 아직 확인하지 못함. 가기 전에 운영 기관에 물어보세요", site: "예약 페이지의 안내를 따라 주세요" };
 // 같이 치기(play.html)로 가는 링크. 공개 사이트에서 문을 연 날부터 보여 준다
@@ -630,8 +644,11 @@ function courtSheet(c, d = "", at = "") {
   const box = $(".gridbox"), on = box?.querySelector("[aria-pressed=true]"); if (on) box.scrollLeft = Math.max(0, on.offsetLeft - box.clientWidth / 2);
   globalThis.REVIEWS?.show(c.id);
 }
+const byDist = () => { const d = k => Math.min(...REGIONS[k][1].split(",").map(kmArea)); return Object.keys(REGIONS).sort((a, b) => d(a) - d(b)); };
+const areaPick = (ks, on) => `<p class="sub">${ks.length ? "고르지 않으면 그 지역 전체를 보여 드려요." : "가까운 곳부터 나와요. 먼 곳은 위에서 지역을 먼저 골라 주세요."}</p>${pick("areas", areaNear(ks, on), on)}`;
 function filterSheet() {
-  open("필터", `<h3>구와 시</h3><p class="sub">${f.region ? REGIONS[f.region][0] + "만 보여 드려요." : "가까운 곳부터 보여 드려요. 먼 곳은 첫 화면의 지역 버튼을 먼저 골라 주세요."}</p>${pick("areas", areaNear(), f.areas)}<h3>정렬</h3>${pick("sort", [...SORTS, ["name", "이름 순"]], [f.sort])}<p class="sub">가격은 단위가 달라 대략만 비교하세요.</p><label class="ck"><input type="checkbox" id="f-priced"${f.priced ? " checked" : ""}> 가격이 확인된 곳만</label><label class="ck"><input type="checkbox" id="f-res"${f.residents ? " checked" : ""}> 특정 동 주민 전용 코트도 보기</label><button class="go wide" data-applyf>적용</button><button class="go alt wide" data-reset>모두 지우기</button>`);
+  const ks = byDist().filter(k => f.regions.includes(k) || inRegion(k).length);
+  open("필터", `<h3>지역</h3><p class="sub">여러 곳을 함께 고를 수 있어요.</p>${pick("regions", byDist().map(k => [k, REGIONS[k][0]]), ks)}<h3>구와 시</h3><div id="areabox">${areaPick(ks, f.areas)}</div><h3>정렬</h3>${pick("sort", [...SORTS, ["name", "이름 순"]], [f.sort])}<p class="sub">가격은 단위가 달라 대략만 비교하세요.</p><label class="ck"><input type="checkbox" id="f-priced"${f.priced ? " checked" : ""}> 가격이 확인된 곳만</label><label class="ck"><input type="checkbox" id="f-res"${f.residents ? " checked" : ""}> 특정 동 주민 전용 코트도 보기</label><button class="go wide" data-applyf>적용</button><button class="go alt wide" data-reset>모두 지우기</button>`);
 }
 function condSheet() {
   const c = prefs.cond;
@@ -646,7 +663,7 @@ const wantSheet = () => open("코트 알려 주기", `<form id="wantform"><label
 const addSheet = () => open("코트 추가", `<form id="addform"><label>이름<input id="a-name" required maxlength="60"></label><label>지역<input id="a-area" required maxlength="20" placeholder="예: 안양"></label><label>예약 주소<input id="a-url" type="url" required placeholder="https://"></label><label>가격<input id="a-price" maxlength="80" placeholder="예: 시간당 30,000원"></label><label class="ck"><input id="a-in" type="checkbox"> 실내 코트</label><button class="go">추가</button></form>`);
 let tt; function toast(s) { $("#toast").textContent = s; clearTimeout(tt); tt = setTimeout(() => $("#toast").textContent = "", 2600); }
 async function copy(s) { try { await navigator.clipboard.writeText(s); toast("복사했어요. 카톡에 붙여 넣으세요."); } catch { open("복사할 글", `<textarea readonly rows="7" style="width:100%;font:inherit;color:inherit;background:var(--soft);border:0;border-radius:12px;padding:12px">${esc(s)}</textarea>`); } }
-const reset = () => { Object.assign(f, clean, { areas: [] }); $("#q").value = ""; };
+const reset = () => { Object.assign(f, clean, { regions: [], areas: [] }); $("#q").value = ""; };
 
 // ── 예약하고 돌아왔을 때 ──
 let went = null;
@@ -659,7 +676,8 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (e.target === sheet) return sheet.close(); if (!b) return;
   const d = b.dataset, has = k => k in d;
   if (has("close")) sheet.close();
-  else if (b.closest("[data-pick]")) { const g = b.closest("[data-pick]"), on = b.getAttribute("aria-pressed") === "true"; if (g.dataset.pick === "sort") g.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", !on || g.dataset.pick === "sort"); }
+  else if (b.closest("[data-pick]")) { const g = b.closest("[data-pick]"), on = b.getAttribute("aria-pressed") === "true"; if (g.dataset.pick === "sort") g.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", !on || g.dataset.pick === "sort");
+    if (g.dataset.pick === "regions") $("#areabox").innerHTML = areaPick(picked("regions"), picked("areas").filter(a => !(on && regionOf(a) === d.v))); }
   else if (b.id === "sky") skySheet();
   else if (has("skyday")) { sheet.close(); soonView = false; sel = d.skyday; month = sel.slice(0, 7); limit = 30; draw(); }
   else if (has("alerts")) alertsSheet();
@@ -692,7 +710,12 @@ document.addEventListener("click", e => {
   else if (has("pickok")) { const p = middle(); pickMode(false); setLoc({ ...p, name: MAP.nameOf(p) }); }
   else if (has("pickno")) pickMode(false);
   else if (has("choose")) { sheet.close(); choose(d.choose); }
-  else if (has("region")) { f.region = d.region; f.areas = []; remember(); limit = 30; draw(); if (map && tab() === "find" && wideScreen.matches && f.region) { const as = REGIONS[f.region][1].split(",").map(a => AREAS[a]).filter(Boolean); map.fitBounds(as, { padding: [60, 60], maxZoom: 12 }); } }
+  else if (has("region")) {
+    // 누를 때마다 더하고 빼고, "전체"는 모두 지운다
+    const k = d.region, on = f.regions.includes(k) || inRegion(k).length;
+    f.areas = k ? f.areas.filter(a => regionOf(a) !== k) : []; f.regions = !k ? [] : on ? f.regions.filter(x => x !== k) : [...f.regions, k];
+    remember(); limit = 30; draw(); fitZone();
+  }
   else if (has("set")) { const [k, v] = d.set.split(":"); f[k] = f[k] === v ? "" : v; remember(); limit = 30; draw(); }
   else if (has("sort")) { f.sort = d.sort; remember(); draw(); }
   else if (has("news")) newsSheet();
@@ -703,7 +726,7 @@ document.addEventListener("click", e => {
   else if (b.id === "clear") { $("#q").value = ""; draw(); $("#q").focus(); }
   else if (has("f")) { if (d.f === "mine" && !prefs.cond.on) return condSheet(); if (d.f === "openOnly" && tab() === "map-view") mapOpen = !mapOpen; else f[d.f] = !f[d.f]; limit = 30; draw(); }
   else if (has("filter")) filterSheet();
-  else if (has("applyf")) { f.areas = picked("areas"); if (f.areas.length) f.region = ""; f.sort = picked("sort")[0] || "near"; f.priced = $("#f-priced").checked; f.residents = $("#f-res").checked; remember(); limit = 30; sheet.close(); draw(); }
+  else if (has("applyf")) { f.areas = picked("areas"); f.regions = picked("regions").filter(k => !inRegion(k).length); f.sort = picked("sort")[0] || "near"; f.priced = $("#f-priced").checked; f.residents = $("#f-res").checked; remember(); limit = 30; sheet.close(); draw(); fitZone(); }
   else if (has("reset")) { reset(); remember(); if (sheet.open) sheet.close(); draw(); }
   else if (has("cond")) condSheet();
   else if (has("savecond")) { prefs.cond = { on: true, days: picked("days").map(Number), times: picked("times"), areas: picked("careas"), indoor: $("#c-in").checked }; save(); sheet.close(); f.mine = true; soonView = true; calOpen = false; location.hash = "find"; draw(); toast("조건을 저장했어요."); }
