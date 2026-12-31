@@ -353,21 +353,26 @@ const V = {
     // 찾은 것이 하나도 없으면 빈 목록 대신 코트를 알려 달라고 한다
     if (q && !gs.length && !maybe.length && !rest.length) return `<div class="box"><p><strong>찾는 코트가 목록에 없어요.</strong></p><button class="go alt wide" data-reset>검색과 조건 지우기</button></div>` + askCourt() + footer();
     if (zoned()) h += `<p class="zone">${esc(zoneNames().join(", "))}에서 찾고 있어요</p>`;
-    if (blind) h += `<div class="box"><p><strong>이 지역은 아직 빈자리를 읽지 못해요.</strong></p><p>코트마다 예약 페이지나 지도에서 확인해 주세요. 빈자리는 지금 서울과 경기 일부에서 보여 드려요.</p>${rest.length ? "" : "<p>이 조건에 맞는 공공·사설 코트는 목록에 없어요. 레슨장도 눌러 보세요.</p>"}</div>`;
+    // 빈자리 수만 보면 코트가 적어 보인다. 모두 몇 곳인지 먼저 말하고, 직접 확인할 코트를 빈자리 옆 칸에 나란히 둔다
+    const more = maybe.length + rest.length, two = canOnly() && !blind && more > 0, check = two && !only, narrowed = f.kind || f.io || f.week || f.fav || f.mine || f.alert || f.am || f.pm || f.eve || f.priced, num = n => n.toLocaleString("ko");
+    if (two) h += `<div class="head"><h2>${narrowed ? "조건에 맞는 코트" : zoned() ? "고른 지역 테니스장" : "전국 테니스장"} <em>${num(gs.length + more)}곳</em></h2>${toMap}</div><div class="two2" role="group" aria-label="목록 고르기"><button data-part="free" aria-pressed="${only}"><b>${Object.keys(live).length ? num(gs.length) + "곳" : "확인 중"}</b><span>${soonView ? "빈자리 있어요" : (sel === today() ? "오늘" : +sel.slice(8) + "일") + " 빈자리 있어요"}</span></button><button data-part="check" aria-pressed="${check}"><b>${num(more)}곳</b><span>직접 확인할 코트</span></button></div>`;
+    if (check) { h += `<div class="under"><span class="sub">예약 페이지에서 빈자리 확인</span><div class="seg" role="group" aria-label="정렬">${SORTS.filter(([k]) => k !== "soon").map(([k, t]) => `<button data-sort="${k}" aria-pressed="${f.sort === k || (k === "near" && f.sort === "soon")}">${t}</button>`).join("")}</div></div>`; }
+    else if (blind) h += `<div class="box"><p><strong>이 지역은 아직 빈자리를 읽지 못해요.</strong></p><p>코트마다 예약 페이지나 지도에서 확인해 주세요. 빈자리는 지금 서울과 경기 일부에서 보여 드려요.</p>${rest.length ? "" : "<p>이 조건에 맞는 공공·사설 코트는 목록에 없어요. 레슨장도 눌러 보세요.</p>"}</div>`;
     else if (gs.length || !(q || ["private", "lesson"].includes(f.kind))) {
-      h += `<div class="head"><h2>${soonView ? "빈자리 코트" : (sel === today() ? "오늘" : +sel.slice(8) + "일") + " 빈자리"} <em>${gs.length}곳</em></h2>${soonView ? "" : `<button class="txt" data-mode="${mode === "table" ? "list" : "table"}">${mode === "table" ? "목록" : "시간표"}</button>`}${toMap}</div>
-        <div class="under"><button class="live" data-news${nw ? "" : " disabled"}><i></i>${seen.length ? ago(Math.min(...seen)) : "확인 중"}${nw ? ` · 새 자리 <b>${nw > 59 ? "60+" : nw}</b>` : ""}</button><div class="seg" role="group" aria-label="정렬">${SORTS.map(([k, t]) => `<button data-sort="${k}" aria-pressed="${f.sort === k}">${t}</button>`).join("")}</div></div>`;
+      if (!two || !soonView) h += `<div class="head"><h2>${soonView ? "빈자리 코트" : (sel === today() ? "오늘" : +sel.slice(8) + "일") + " 빈자리"} <em>${gs.length}곳</em></h2>${soonView ? "" : `<button class="txt" data-mode="${mode === "table" ? "list" : "table"}">${mode === "table" ? "목록" : "시간표"}</button>`}${two ? "" : toMap}</div>`;
+      h += `<div class="under"><button class="live" data-news${nw ? "" : " disabled"}><i></i>${seen.length ? ago(Math.min(...seen)) : "확인 중"}${nw ? ` · 새 자리 <b>${nw > 59 ? "60+" : nw}</b>` : ""}</button><div class="seg" role="group" aria-label="정렬">${SORTS.map(([k, t]) => `<button data-sort="${k}" aria-pressed="${f.sort === k}">${t}</button>`).join("")}</div></div>`;
       if (gs.length) h += (mode === "table" && !soonView ? axis : "") + cards(gs.slice(0, limit).map(g => mode === "table" && !soonView ? row(g[0].c, { table: true }, bar(g)) : card(g[0].c, g)));
       else if (!Object.keys(live).length) h += `<div class="box"><p><strong>예약 정보를 불러오는 중이에요.</strong></p></div>`;
       else h += `<div class="box"><p><strong>${f.alert ? "내 알림에 맞는 빈자리가 아직 없어요." : "이 조건에 맞는 빈자리가 없어요."}</strong></p><p>${soonView ? "앞으로 2주를 모두 찾아봤어요." : "다른 날짜를 누르거나 조건을 줄여 보세요."}</p>${anyFilter() ? `<button class="go alt wide" data-reset>조건 모두 지우기</button>` : ""}</div>`;
     }
-    if (only) { const n = maybe.length + rest.length; if (n) h += `<button class="rest" data-f="openOnly"><b>직접 확인할 코트 ${n}곳 더 보기</b><span>${unread.length ? esc(unread.join(", ")) + ": 아직 앱이 빈자리를 읽지 못하는 지역이에요" : "앱이 빈자리를 읽지 못하거나 지금 자리가 없는 곳이에요"}</span></button>`; }
+    // 빈자리 목록 끝에는 버튼만 두지 않고 가까운 코트 몇 곳을 바로 보여 준다
+    if (only) { if (more) h += `<div class="head"><h2>직접 확인할 코트 <em>${num(more)}곳</em></h2></div><p class="sub">${unread.length ? esc(unread.join(", ")) + ": 아직 앱이 빈자리를 읽지 못하는 지역이에요." : "빈자리를 앱이 읽지 못하거나 지금은 자리가 없는 곳이에요."} 예약 페이지에서 확인해 주세요.</p>` + cards([...maybe.map(g => [g[0].c, g]), ...rest.map(c => [c])].sort((a, b) => order(a[0], b[0])).slice(0, 6).map(([c, g]) => card(c, g))) + (more > 6 ? `<button class="go wide" data-part="check" data-up>직접 확인할 코트 ${num(more)}곳 모두 보기</button>` : ""); }
     else {
       if (maybe.length) h += `<div class="head"><h2>접수 중, 빈자리는 미확인 <em>${maybe.length}곳</em></h2></div><p class="sub">이미 다 찼을 수 있어요. 누르면 예약 사이트가 열려요.</p>` + cards(maybe.slice(0, limit).map(g => card(g[0].c, g)));
       const lost = f.io ? [...courts().values()].filter(c => { const k = f.io; f.io = ""; const y = c.indoor == null && pass(c); f.io = k; return y; }).length : 0;
-      if (rest.length) h += `<div class="head"><h2>${f.kind === "lesson" ? "레슨장" : f.kind === "private" ? "사설 코트" : "직접 확인할 코트"} <em>${rest.length}곳</em></h2></div><p class="sub">${f.kind === "lesson" ? "코트만 빌리기 어려운 곳이 많아요. 시간제 이용이 확인된 곳을 먼저 보여 드려요." : "예약 페이지에서 빈자리를 확인해 주세요."}${lost ? ` 실내인지 실외인지 모르는 ${lost}곳은 뺐어요.` : ""}</p>` + cards([...rest].sort((a, b) => f.kind === "lesson" ? (b.rent === "hourly") - (a.rent === "hourly") : 0).slice(0, limit).map(c => card(c)));
+      if (rest.length) h += `<div class="head"><h2>${f.kind === "lesson" ? "레슨장" : f.kind === "private" ? "사설 코트" : "직접 확인할 코트"} <em>${num(rest.length)}곳</em></h2></div><p class="sub">${f.kind === "lesson" ? "코트만 빌리기 어려운 곳이 많아요. 시간제 이용이 확인된 곳을 먼저 보여 드려요." : "예약 페이지에서 빈자리를 확인해 주세요."}${lost ? ` 실내인지 실외인지 모르는 ${lost}곳은 뺐어요.` : ""}</p>` + cards([...rest].sort((a, b) => f.kind === "lesson" ? (b.rent === "hourly") - (a.rent === "hourly") : 0).slice(0, limit).map(c => card(c)));
     }
-    if (gs.length > limit || (!only && (maybe.length > limit || rest.length > limit))) h += `<button class="go alt wide" data-more>더 보기</button>`;
+    if ((!check && gs.length > limit) || (!only && (maybe.length > limit || rest.length > limit))) h += `<button class="go alt wide" data-more>더 보기</button>`;
     const hid = Object.values(prefs.full || {}).filter(at => at > Date.now() - 864e5).length; if (hid) h += `<button class="txt" data-unhide>자리 없어서 숨긴 ${hid}건 다시 보기</button>`;
     return h + askCourt() + footer();
   },
@@ -491,7 +496,7 @@ function drawFinder() {
   const n = indoors();
   $("#io").innerHTML = [["", "전체"], ["in", "실내"], ["out", "실외"]].map(([k, t]) => `<button data-inout="${k}" aria-pressed="${f.io === k}">${t}${k === "in" && n ? ` <small>${n}곳</small>` : ""}</button>`).join("");
   const flag = (k, t, on = f[k]) => `<button data-f="${k}" aria-pressed="${!!on}">${t}</button>`, set = (k, v, t) => `<button data-set="${k}:${v}" aria-pressed="${f[k] === v}">${t}</button>`;
-  $("#conds").innerHTML = (canOnly() && (onMap || !indoorList()) ? flag("openOnly", "빈자리만", onlyOpen()) : "") + (rules().length ? flag("alert", "내 알림") : "") + (soonView ? set("week", "we", "주말") + set("week", "wd", "평일") : "") + flag("am", "아침") + flag("pm", "낮") + flag("eve", "저녁") + set("kind", "public", "공공") + set("kind", "private", "사설") + set("kind", "lesson", "레슨장") + flag("fav", "즐겨찾기") + flag("mine", "내 조건");
+  $("#conds").innerHTML = (canOnly() && onMap ? flag("openOnly", "빈자리만", onlyOpen()) : "") + (rules().length ? flag("alert", "내 알림") : "") + (soonView ? set("week", "we", "주말") + set("week", "wd", "평일") : "") + flag("am", "아침") + flag("pm", "낮") + flag("eve", "저녁") + set("kind", "public", "공공") + set("kind", "private", "사설") + set("kind", "lesson", "레슨장") + flag("fav", "즐겨찾기") + flag("mine", "내 조건");
   for (const [s, x] of keep) $(s).scrollLeft = x;
   const host = onMap ? $("#top") : $("#slot"); if ($("#finder").parentElement !== host) host.append($("#finder"));
 }
@@ -748,6 +753,7 @@ document.addEventListener("click", e => {
     remember(); limit = 30; draw(); fitZone();
   }
   else if (has("set")) { const [k, v] = d.set.split(":"); f[k] = f[k] === v ? "" : v; remember(); limit = 30; draw(); }
+  else if (has("part")) { f.openOnly = d.part === "free"; limit = 30; draw(); if (has("up")) $("#body").scrollTop += $(".two2").getBoundingClientRect().top - $("#body").getBoundingClientRect().top - ($(".where").offsetHeight + 8); }
   else if (has("inout")) { f.io = d.inout; if (b.closest("#warm")) f.kind = ""; remember(); limit = 30; draw(); }
   else if (has("sort")) { f.sort = d.sort; remember(); draw(); }
   else if (has("news")) newsSheet();
