@@ -13,3 +13,9 @@ test("강서·구로: 빈 시간만 남기고 예약자 이름은 버린다", ()
 test("자치구 이름: 중구는 줄이지 않는다", () => assert.equal(toItem({ id: "S", n: "a", place: "장충테니스장(중구)", fee: "", how: "" }, "open").area, "중구"));
 test("모양이 바뀌면 빈 코트 0건이 아니라 오류로 알린다", () => { assert.throws(() => parseBucheon("<html>점검중</html>", 1)); assert.throws(() => parseGmuc("<html></html>")); });
 test("광명 달력은 예약가능 날짜만", () => assert.deepEqual(parseGmuc(`<span>21 </span><br><font color="red">예약불가</font><td onClick="javascript:doReserv('20261222'); return false;"><span>22</span><br>예약가능</td>`).map(x => x.d), ["2026-12-22"]));
+
+test("광명 접수 기간이 아니면 오류가 아니라 빈 목록", () => {
+  assert.deepEqual(parseGmuc(`<font size="5px;">&nbsp;예약기간이 아닙니다.<br />`), []);
+  assert.throws(() => parseGmuc("<!-- 예약기간이 아닙니다. --><html></html>"));
+  assert.equal(parseGmuc(`<!-- 예약기간이 아닙니다. --><td onClick="javascript:doReserv('20261222'); return false;"><span>22</span><br>예약가능</td>`).length, 1);
+});
