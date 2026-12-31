@@ -30,8 +30,9 @@ export function record(rec, old, next, on, now) {
     const has = new Set(n.items.filter(x => x.s === "open").map(short)), back = new Set(Object.keys(s.gone));
     for (const x of p.items) if (x.s === "open" && x.d && !has.has(short(x))) s.gone[short(x)] ??= +now;
     for (const h of has) delete s.gone[h];
+    // 광명은 접수 기간이 아닐 때도 빈 목록으로 읽히므로, 빈 목록 다음에 생긴 날은 접수 시작으로 보고 세지 않는다
     // 지난번에 읽지 못했거나 오래 비었으면 언제 난 자리인지 알 수 없다. 이번 결과는 다음 비교의 기준으로만 쓴다
-    const at = new Date(n.at), gap = (at - new Date(p.at)) / MIN, band = bandAt(at); if (!p.ok || !(gap > 0 && gap <= RULE.gap) || band < 0) continue;
+    const at = new Date(n.at), gap = (at - new Date(p.at)) / MIN, band = bandAt(at); if (!p.ok || (k in COVERS && !p.items.length) || !(gap > 0 && gap <= RULE.gap) || band < 0) continue;
     const today = kst(at).slice(0, 10), clock = kst(at).slice(11, 16); (s.days[today] ||= [0, 0, 0])[band] += Math.round(gap);
     const fresh = opened(p, n).filter(x => x.d); if (fresh.length >= RULE.source) continue;
     for (const [c, list] of Map.groupBy(fresh, x => x.c)) if (list.length < RULE.court && (!p.covers || p.covers.includes(c))) for (const x of list) {

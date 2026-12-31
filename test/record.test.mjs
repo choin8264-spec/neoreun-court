@@ -25,6 +25,10 @@ test("예약 오픈으로 한꺼번에 열린 자리는 세지 않는다", () =>
   assert.deepEqual(run([[], [..."abcd"].flatMap(c => many(c, 3))]).hits, {}, "여러 코트에 나눠 열려도");
   assert.deepEqual(run([[], [x("2027-02-01")]]).hits, {}, "달력 끝에 생긴 날"); assert.deepEqual(run([[], [x("2027-01-09", "20:00", "새코트")]]).hits, {}, "처음 읽는 코트");
 });
+test("광명은 접수 기간이 아니어서 비었던 뒤에 열린 날을 세지 않는다", () => {
+  const g = (at, ...ds) => ({ gmuc: { ok: true, at: at.toISOString(), until: "2027-01-31", items: ds.map(d => ({ c: "gm-city", s: "open", d, t: "", u: "https://e.com" })) } }), two = later(base, 10), go = a => record({}, g(base, ...a), g(two, ...a, "2027-01-09"), { gmuc: true }, two).gmuc.hits;
+  assert.deepEqual(go([]), {}); assert.deepEqual(go(["2027-01-20"]), { "gm-city": { "2027-01-08": bit(1, 2) } });
+});
 test("지난 시간, 나흘 넘게 남은 자리, 한밤중은 세지 않는다", () => {
   assert.deepEqual(run([[], [x("2027-01-08", "18:00"), x("2027-01-12")]]).hits, {}); assert.deepEqual(run([[], [x("2027-01-10")]], { from: T("2027-01-09T00:10") }), { days: {}, hits: {}, gone: {} });
 });

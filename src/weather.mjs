@@ -7,7 +7,10 @@ import { get } from "./collect.mjs";
 export const DAYS = 8, H0 = 6, HOURS = 18; // 오전 6시부터 밤 11시까지
 const VARS = { t: "temperature_2m", r: "precipitation_probability", p: "precipitation", w: "wind_speed_10m", c: "weather_code" };
 const cell = ([a, b]) => a.toFixed(1) + "," + b.toFixed(1);
-export const points = () => [...new Set([...Object.values(GEO), ...Object.values(AREAS)].map(cell))].sort();
+// 서울·경기의 코트 자리에, 나머지 지역은 시군구 중심을 30km쯤 띄엄띄엄 더한다(앱은 0.3도 안의 가장 가까운 칸을 쓴다)
+const near = [...Object.values(GEO), ...Object.values(AREAS)].map(cell);
+await import("../public/courts-kr.js");
+export const points = () => { const on = [...new Set(near)], far = (k, d) => { const [a, b] = k.split(",").map(Number); return on.every(o => { const [c, e] = o.split(",").map(Number); return Math.hypot(a - c, (b - e) * .8) > d; }); }; for (const [from, d] of [[AREAS, .22], [GEO, .28]]) for (const k of [...new Set(Object.values(from).map(cell))].sort()) if (far(k, d)) on.push(k); return on.sort(); };
 const kst = (now, add = 0) => new Date(+now + 9 * 36e5 + add * 864e5).toISOString().slice(0, 10);
 
 // 응답을 앱이 읽는 모양으로 줄인다: 칸마다 날짜 × 시간 순서의 숫자 배열

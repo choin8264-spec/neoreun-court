@@ -20,9 +20,20 @@ beforeEach(async () => {
 test("인증한 회원만, 자기 이름으로, 코트마다 하나", async () => {
   assert.equal(await go("a", [rv("a")]), true); assert.equal(await go("a", [mod("reviews/gocheok_a", { stars: 3, text: "그냥" }, "at")]), true);
   assert.equal(await go(null, [rv("b")]), false); assert.equal(await go("b", [rv("b")], false), false); assert.equal(await go("x", [rv("x")]), false); assert.equal(await go("b", [rv("c")]), false);
-  for (const bad of [{ nick: "운영자" }, { stars: 6 }, { stars: 4.5 }, { text: "가".repeat(501) }, { flags: -5 }, { checked: true }, { c: "other" }, { more: 1 }]) assert.equal(await go("b", [rv("b", bad)]), false, JSON.stringify(bad).slice(0, 40));
+  for (const bad of [{ nick: "운영자" }, { stars: 6 }, { stars: 4.5 }, { text: "가".repeat(501) }, { flags: -5 }, { checked: true }, { c: "other" }, { more: 1 }, { care: 6 }, { rest: 0 }, { floor: "5" }]) assert.equal(await go("b", [rv("b", bad)]), false, JSON.stringify(bad).slice(0, 40));
   assert.equal(await go("b", [mod("reviews/gocheok_a", { text: "바꿈" }, "at")]), false); assert.equal(await go("b", [rm("reviews/gocheok_a")]), false);
   await go("owner", [set("banned/c", { x: 1 }, "")]); assert.equal(await go("c", [rv("c")]), false); assert.equal(await go("a", [rm("reviews/gocheok_a")]), true);
+});
+test("바닥, 관리, 쉴 곳 별점은 골라서 남긴다", async () => {
+  assert.equal(await go("a", [rv("a", { care: 4 })]), true); assert.equal(await go("a", [mod("reviews/gocheok_a", { floor: 5, rest: 1 }, "at")]), true); assert.equal(await go("a", [mod("reviews/gocheok_a", { rest: 9 }, "at")]), false);
+});
+test("코트 환경: 정해진 답만, 자기 이름으로 하나씩, 누구나 본다", async () => {
+  const nf = (u, more) => set("infos/gocheok_" + u, { c: "gocheok", uid: u, nick: "닉" + u, v: { sun: "one", room: "room" }, t: { sun: "2026-12-28", room: "2027-01-05" }, ...more });
+  assert.equal(await go("a", [nf("a")]), true); assert.equal(await go("a", [nf("a", { v: { wall: "yes" }, t: { wall: "2027-01-06" } })]), true); assert.equal(await list(null, "infos", ["c", "gocheok"]), 1);
+  for (const bad of [{ nick: "운영자" }, { v: {}, t: {} }, { v: { sun: "글" }, t: { sun: "2026-12-28" } }, { v: { etc: "yes" }, t: { etc: "2026-12-28" } }, { t: { sun: "2026-12-28" } }, { t: { sun: "2026-12-28", room: "어제" } }, { t: { sun: "2026-12-28", wall: "2026-12-28" } }, { c: "other" }, { more: 1 }]) assert.equal(await go("b", [nf("b", bad)]), false, JSON.stringify(bad));
+  assert.equal(await go("b", [nf("a")]), false); assert.equal(await go("b", [rm("infos/gocheok_a")]), false); assert.equal(await go("b", [nf("b")], false), false); assert.equal(await go("x", [nf("x")]), false);
+  await go("owner", [set("banned/c", { x: 1 }, ""), mod("users/a", { nickname: "새닉" })]); assert.equal(await go("c", [nf("c")]), false); assert.equal(await go("a", [mod("infos/gocheok_a", { nick: "새닉" })]), true); assert.equal(await go("a", [mod("infos/gocheok_a", { nick: "남" })]), false);
+  assert.equal(await go("z", [rm("infos/gocheok_a")]), true);
 });
 test("후기는 누구나 보고, 가려진 것은 쓴 사람과 운영자만 본다", async () => {
   assert.equal((await fetch(URL_ + "/reviews/gocheok_a", { headers: head("a") })).status, 404); await go("a", [rv("a")]); assert.equal(await list(null, "reviews", ["hidden", false]), 1); assert.equal(await list(null, "reviews"), "막힘");
@@ -39,7 +50,7 @@ test("신고 세 건이면 가려지고, 혼자 여러 번이나 거짓 숫자�
   assert.equal(await go("z", [mod("reviews/" + id, { flags: 0, hidden: false, checked: true })]), true); await go("owner", [mod("reviews/" + id, { flags: 2 })]); assert.equal(await go("e", flag("e", "reviews", id, 3)), true); assert.equal(await list(null, "reviews", ["hidden", false]), 1);
 });
 test("사진은 운영자가 확인해야 보인다", async () => {
-  assert.equal(await go("a", ph("a")), false); assert.equal(await go("a", [rv("a"), ...ph("a")]), true); assert.equal(await list(null, "photos", ["hidden", false]), 0); assert.equal(await list("a", "photos", ["uid", "a"]), 1); assert.equal(await list("z", "photos", ["wait", true]), 1);
+  assert.equal(await go("x", ph("x")), false); assert.equal(await go("b", ph("a")), false); assert.equal(await go("a", ph("a")), true); assert.equal(await list(null, "photos", ["hidden", false]), 0); assert.equal(await list("a", "photos", ["uid", "a"]), 1); assert.equal(await list("z", "photos", ["wait", true]), 1);
   assert.equal(await go("a", [mod("photos/gocheok_a_0", { hidden: false, wait: false })]), false); assert.equal(await go("a", [mod("thumbs/gocheok_a_0", { hidden: false })]), false);
   assert.equal(await go("z", [mod("photos/gocheok_a_0", { hidden: false, wait: false, flags: 0, checked: false }), mod("thumbs/gocheok_a_0", { hidden: false })]), true); assert.equal(await list(null, "photos", ["hidden", false]), 1); assert.equal(await list(null, "thumbs", ["hidden", false]), 1);
   for (const u of ["b", "c"]) assert.equal(await go(u, flag(u, "photos", "gocheok_a_0", u === "b" ? 1 : 2, false, "face")), true); assert.equal(await go("d", [...flag("d", "photos", "gocheok_a_0", 3, true, "face"), mod("thumbs/gocheok_a_0", { hidden: true })]), true); assert.equal(await list(null, "thumbs", ["hidden", false]), 0);
