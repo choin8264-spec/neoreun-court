@@ -178,7 +178,7 @@ const rentText = c => ({ regular: "매주 정기대관", hourly: "시간제 연�
 const rateTag = c => { const r = rated[c.id]; return r ? `<span class="rt">★ ${r[0].toFixed(1)}</span> 후기 ${r[1]} · ` : ""; };
 const facts = (c, more = "") => rateTag(c) + [KN[c.kind], c.indoor === "both" ? "실내·실외" : c.indoor === true ? "실내" : c.indoor === false ? "실외" : "실내외 미확인", c.courts && !c.parts ? c.courts : "", c.area].filter(Boolean).map(esc).join(" · ") + more + (rentText(c) ? ` <span class="tag">${rentText(c)}</span>` : "");
 const kmPill = c => kmText(c) ? `<span class="km">${esc(kmText(c))}</span>` : "";
-// 코트 그림: 3D로 만든 예시이며 그 코트의 사진이 아니다. 바닥은 확인된 재질이나 실내외를 따르고, 한 코트는 늘 같은 그림을 쓴다
+// 실제 사진(photos.js)이 없는 코트에 쓰는 그림: 3D로 만든 예시이며 그 코트의 사진이 아니다. 바닥은 확인된 재질이나 실내외를 따르고, 한 코트는 늘 같은 그림을 쓴다
 const SHOTS = { hard: ["blue", "green"], turf: ["turf"], clay: ["clay"], in: ["blue", "green"], out: ["blue", "green", "turf"] }, OUTDOOR = ["low", "air", "ball", "net", "top"];
 const floorOf = c => { const t = (c.courts || "") + (c.note || "") + c.name; return c.indoor === true || (c.indoor === "both" && f.io === "in") ? "in" : /클레이/.test(t) ? "clay" : /인조잔디/.test(t) ? "turf" : /하드/.test(t) ? "hard" : "out"; };
 function shot(c, night) {
@@ -186,7 +186,10 @@ function shot(c, night) {
   const fl = floorOf(c), skin = SHOTS[fl][k % SHOTS[fl].length], set = fl === "in" ? ["in1", "in2", "in3"] : OUTDOOR;
   return `img/${skin}-${night && fl !== "in" && /blue|green/.test(skin) ? "night" : set[(k >> 2) % set.length]}.webp`;
 }
-const thumb = (c, n = 0, night = false) => `<span class="thumb"><img src="${esc(globalThis.REVIEWS?.photo?.(c.id) || shot(c, night))}" alt="" width="640" height="500" loading="lazy" decoding="async">${n ? `<em>빈자리 ${n > 999 ? "999+" : n}</em>` : ""}</span>`;
+// 이용자가 올린 사진, 이용이 허락된 실제 사진, 예시 그림 순서로 쓴다
+const real = c => Object.hasOwn(globalThis.PHOTOS || {}, c.id) ? PHOTOS[c.id] : null, posted = c => globalThis.REVIEWS?.photo?.(c.id) || "";
+const credit = p => `<a href="${esc(p.src)}" target="_blank" rel="noopener">${esc(p.title)}</a>, ${esc(p.by)}, <a href="${esc(p.terms)}" target="_blank" rel="noopener">${esc(p.license)}</a> (${esc(p.edit)})`;
+const thumb = (c, n = 0, night = false) => `<span class="thumb"><img src="${esc(posted(c) || (real(c) ? "img/" + real(c).file : shot(c, night)))}" alt="" width="640" height="500" loading="lazy" decoding="async">${n ? `<em>빈자리 ${n > 999 ? "999+" : n}</em>` : ""}</span>`;
 const priceLine = c => partRows(c) ? "" : /\d|무료/.test(c.priceText || "") ? `<span class="price">${esc(c.priceText)}</span>` : "";
 // 코트 한 줄: 왼쪽 그림, 오른쪽에 이름과 거리, 그 아래로 시간 버튼
 const row = (c, { n = 0, more = "", data = "court", night = false, on = false, table = false } = {}, inner = "") => `<article class="court${on ? " on" : ""}${table ? " tb" : ""}" data-id="${esc(c.id)}"><button class="pic" data-${data}="${esc(c.id)}" tabindex="-1" aria-hidden="true">${thumb(c, n, night)}</button><div class="bd"><div class="ct"><button class="nm" data-${data}="${esc(c.id)}"><b>${esc(c.name)}</b><span>${facts(c, more)}</span>${priceLine(c)}</button><div class="side">${kmPill(c)}${star(c)}</div></div>${inner}</div></article>`;
@@ -328,9 +331,10 @@ function found() {
 // 24시간 안에 새로 난 자리. 실제로 읽은 자료(feed)만 센다
 const newItems = () => feed.filter(x => Date.now() - new Date(x.at) < 864e5 && (x.d || x.to || today()) >= today() && safeUrl(x.u) && courts().get(x.c)).sort((a, b) => b.at.localeCompare(a.at));
 const newsSheet = () => open("새로 난 자리", `<p class="sub">지난 24시간 동안 새로 나온 자리예요. 이미 예약됐을 수 있어요.</p>${newItems().map(x => { const c = courts().get(x.c), v = x.d && !x.t ? null : hours(x); return `<div class="line"><div><h3>${esc(c.name)} ${esc(courtNo(x.n || ""))}</h3><p>${esc([x.d ? dayWord(x.d) : "", v?.label, kmText(c), ago(x.at)].filter(Boolean).join(" · "))}</p></div>${go(x.u, "예약")}</div>`; }).join("") || `<p class="sub">아직 없어요.</p>`}`);
+const creditSheet = () => open("코트 사진 출처", Object.entries(PHOTOS).map(([id, p]) => `<h3>${esc(courts().get(id)?.name || p.title)}</h3><p class="sub">${credit(p)}</p>`).join(""));
 function footer() {
   const bad = Object.values(live).filter(L => !L.ok).map(L => L.label), st = Object.values(live).filter(L => L.ok && L.at).map(L => +new Date(L.at));
-  return `<p class="sub">${st.length ? "접수 상태 확인: " + ago(Math.max(...st)) + ". " : ""}${bad.length ? "이번에 읽지 못한 곳: " + esc(bad.join(", ")) + ". " : ""}거리는 직선거리이고, 약이 붙은 곳은 동네 중심으로 잰 값이에요. 코트 그림은 예시라서 실제 모습과 달라요. 지도 자료 © OpenStreetMap contributors, Overture Maps. 전국 코트 목록은 문화체육관광부와 지방자치단체의 공공시설 자료, 소상공인시장진흥공단의 상가 자료로 만들었어요.</p>`;
+  return `<p class="sub">${st.length ? "접수 상태 확인: " + ago(Math.max(...st)) + ". " : ""}${bad.length ? "이번에 읽지 못한 곳: " + esc(bad.join(", ")) + ". " : ""}거리는 직선거리이고, 약이 붙은 곳은 동네 중심으로 잰 값이에요. 사진이 없는 코트의 그림은 예시라서 실제 모습과 달라요. 지도 자료 © OpenStreetMap contributors, Overture Maps. 전국 코트 목록은 문화체육관광부와 지방자치단체의 공공시설 자료, 소상공인시장진흥공단의 상가 자료로 만들었어요.</p>${Object.keys(globalThis.PHOTOS || {}).length ? `<button class="txt" data-credits>코트 사진 출처</button>` : ""}`;
 }
 const SORTS = [["near", "거리순"], ["soon", "시간순"], ["price", "가격순"]];
 const cards = xs => `<div class="cards">${xs.join("")}</div>`;
@@ -744,7 +748,7 @@ function courtSheet(c, d = "", at = "") {
   const wide = courtItems(c.id, sel).filter(i => !i.x.d), o = openings(false).filter(o => o.c.id === c.id), rough = spot(c)?.rough, L = cover(c, today()), n = free.reduce((a, o) => a + o.xs.length, 0), fees = [...new Set(free.flatMap(o => o.xs.map(i => i.x.p)).filter(Boolean))].sort((a, b) => a - b), mine = plays().filter(b => b.name === c.name), r = prefs.alerts[c.id];
   const page = c.parts?.some(p => p.url) ? `<div class="acts">${c.parts.map(p => go(p.url, esc(p.t) + " 예약", pickd ? "alt" : "")).join("")}</div>` : go(c.url, linkText(c) + " 열기", (pickd ? "alt " : "") + "wide");
   const state = L ? `<b>2주 안에 빈자리 ${n}개</b> · ${ago(L.at)} 확인${n && !pickd ? `<br>${esc(dayWord(sel))}에는 칠 수 있는 자리가 없어요. 다른 날을 눌러 보세요.` : ""}` : cells.length ? "빈 날짜까지만 알 수 있어요" : c.auto && readNow(c) && !wide.length ? "2주 안에 열린 접수가 없어요" : wide.length ? "" : "이 코트는 앱이 빈자리를 읽지 못해요";
-  open(c.name, `<div class="top1">${thumb(c)}<p>${kmPill(c)} ${facts(c)}${mine.length ? `<br><span class="mine"><i class="ball"></i>여기서 ${mine.length}번 쳤어요. 마지막은 ${esc(dayWord(mine[0].d))}</span>` : ""}</p></div>
+  open(c.name, `<div class="top1">${thumb(c)}<p>${kmPill(c)} ${facts(c)}${mine.length ? `<br><span class="mine"><i class="ball"></i>여기서 ${mine.length}번 쳤어요. 마지막은 ${esc(dayWord(mine[0].d))}</span>` : ""}</p></div>${posted(c) ? "" : `<p class="sub">${real(c) ? "사진: " + credit(real(c)) : "예시 그림이에요. 실제 코트 사진이 아니에요."}</p>`}
   <div class="quick">${canAlert(c) ? `<button data-alert="${esc(c.id)}"${r ? ' class="on"' : ""}>${r ? "알림 " + esc(ruleText(r)) : "빈자리 나면 알림"}</button>` : ""}<a href="${esc(naver(c))}" target="_blank" rel="noopener">길찾기</a><button data-copy="${esc(c.id)}">공유할 글 복사</button></div>
   <div id="seatbox"></div>${state ? `<p class="state">${state}</p>` : ""}${cells.length ? grid(c, t) : ""}${wide.length ? `<h3>${dayText(sel)} 접수 중</h3><p class="sub">빈자리는 예약 페이지에서 확인해 주세요.</p>${axis}${bar(wide)}${slots(wide)}` : ""}${page}${globalThis.ODDS?.line(c.id) || ""}<section id="about"></section>
   <div class="cols"><div><div id="nearby"></div><div id="daywx"></div>${o.length ? `<h3>다음 오픈</h3>${o.slice(0, 3).map(openRow).join("")}` : ""}</div><div>
@@ -834,6 +838,7 @@ document.addEventListener("click", e => {
   else if (has("inout")) { f.io = d.inout; if (b.closest("#warm")) f.kind = ""; remember(); limit = 30; draw(); }
   else if (has("sort")) { f.sort = d.sort; remember(); draw(); }
   else if (has("news")) newsSheet();
+  else if (has("credits")) creditSheet();
   else if (has("omonth")) { omonth = d.omonth; oday = ""; draw(); }
   else if (has("oday")) { oday = oday === d.oday ? "" : d.oday; draw(); }
   else if (has("ofav")) { ofav = !ofav; oday = ""; draw(); }
