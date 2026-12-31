@@ -1,20 +1,15 @@
 // "오늘 딱이다": 확인된 빈자리 가운데 이 사람에게 맞는 자리를 고르고 이유를 붙인다. 화면을 모르는 계산만 있어 시험하기 쉽다.
 // 빈자리를 읽지 못하는 코트는 여기에 들어오지 않는다. 기준값은 앱이 정한 것이며 여기서만 바꾼다.
 {
-const { bandOf, isOff, parseDay } = WHEN;
+// 평일/주말 × 아침/낮/저녁 칸, 친 기록으로 아는 때, 지금 나서면 닿는지는 코트 화면(seats.js)과 같은 계산을 쓴다
+const { reach, spotOf: cellOf, habit } = SEATS;
 const FAR = 25, NEAR = 10, BUDDY = 4;
 const BANDS = ["am", "pm", "eve"], CELLS = ["wd", "we"].flatMap(a => BANDS.map(b => a + "-" + b));
-// 자리 하나가 들어가는 칸: 평일/주말(공휴일 포함) × 아침/낮/저녁
-const cellOf = (d, t) => (isOff(d) ? "we" : "wd") + "-" + bandOf(t);
 // 언제 치는 사람인지: 직접 고른 칸이 먼저이고, 없으면 친 기록 3번 이상에서 자주 나온 칸을 쓴다
 function taste(when, plays = []) {
   const own = (when || []).filter(k => CELLS.includes(k)); if (own.length) return { cells: own, from: "own" };
-  const ps = plays.filter(b => b.t); if (ps.length < 3) return { cells: [], from: "" };
-  const n = {}; for (const b of ps) { const k = cellOf(b.d, b.t); n[k] = (n[k] || 0) + 1; }
-  const cells = CELLS.filter(k => n[k] >= 2 && n[k] / ps.length >= .25); return { cells, from: cells.length ? "log" : "" };
+  const cells = habit(plays); return { cells, from: cells.length ? "log" : "" };
 }
-// 지금 나서도 닿을 수 있는 자리인가: 준비 30분에 1km마다 2분
-const reach = (d, t, km, now) => { const p = parseDay(d); p.setHours(+t.slice(0, 2), +t.slice(3, 5)); return p - now >= (30 + 2 * Math.min(km, 60)) * 6e4; };
 /* s: { c, d, t, km, rough, fav, buddy:{name,km}|null, played, wx:SKY.span 결과|null, out:실외 여부 }
    딱: 고른 시간이고, 날씨를 알고 나쁘지 않으며, 즐겨찾기이거나 가까운 자리 */
 function judge(s, me) {
@@ -32,7 +27,7 @@ function judge(s, me) {
 function day(slots, me, now = new Date()) {
   const by = new Map(); let bad = 0;
   for (const s of slots) {
-    if (!s.t || (s.km > FAR && !s.fav) || !reach(s.d, s.t, s.km, now)) continue;
+    if (!s.t || (s.km > FAR && !s.fav) || !reach(s, s.km, now)) continue;
     const j = judge(s, me); if (j.lv === "bad") { bad++; continue; }
     by.has(s.c) ? by.get(s.c).push(j) : by.set(s.c, [j]);
   }
@@ -45,5 +40,5 @@ function first(days) {
   const fit = days.find(x => x.lv === "fit"); if (fit) return fit.d;
   const worth = (x, i) => x.list[0].score - 3 * i, ok = days.map((x, i) => [x, i]).filter(([x]) => x.lv === "ok").sort((a, b) => worth(...b) - worth(...a))[0]; return (ok ? ok[0] : days[0])?.d;
 }
-globalThis.PICK = { CELLS, FAR, cellOf, taste, reach, judge, day, first };
+globalThis.PICK = { CELLS, FAR, cellOf, taste, judge, day, first };
 }

@@ -1,4 +1,4 @@
-import test from "node:test"; import assert from "node:assert/strict"; import "../public/when.js"; import "../public/pick.js";
+import test from "node:test"; import assert from "node:assert/strict"; import "../public/when.js"; import "../public/seats.js"; import "../public/pick.js";
 const now = new Date(2026, 11, 28, 9, 0), good = { lv: "good", score: 90 }, bad = { lv: "bad", score: 5 }, me = { cells: ["wd-pm"], from: "own" };
 const s = (c, o = {}) => ({ c, d: "2026-12-28", t: "14:00", km: 5, fav: false, buddy: null, played: 0, out: true, wx: good, ...o }), day = (xs, m = me) => PICK.day(xs, m, now), kinds = x => x.why.map(w => w.k);
 test("평일·주말과 시간대 칸: 공휴일은 주말", () => {
@@ -21,7 +21,7 @@ test("이유는 사실인 것만", () => {
   assert.deepEqual(kinds(day([s("a")]).list[0]), ["time", "km", "wx"]); assert.deepEqual(kinds(day([s("a", { t: "19:00", buddy: { name: "신도림", km: 3 }, played: 2, wx: null })]).list[0]), ["buddy", "played", "km", "nowx"]); assert.deepEqual(kinds(day([s("a", { buddy: { name: "먼 곳", km: 8 } })]).list[0]), ["time", "km", "wx"]);
 });
 test("너무 멀거나 지금 나서도 늦는 자리는 뺀다", () => {
-  assert.equal(day([s("a", { km: 40 })]).list.length, 0); assert.equal(day([s("a", { km: 40, fav: true })]).list.length, 1); assert.equal(PICK.reach("2026-12-28", "09:30", 5, now), false); assert.equal(PICK.reach("2026-12-28", "10:00", 5, now), true);
+  assert.equal(day([s("a", { km: 40 })]).list.length, 0); assert.equal(day([s("a", { km: 40, fav: true })]).list.length, 1); assert.equal(day([s("a", { t: "09:30" })]).list.length, 0); assert.equal(day([s("a", { t: "10:00" })]).list.length, 1);
 });
 test("처음 보여 줄 날", () => {
   const x = (...lv) => PICK.first(lv.map((l, i) => ({ d: i, lv: typeof l === "number" ? "ok" : l, list: [{ score: l }] })));
