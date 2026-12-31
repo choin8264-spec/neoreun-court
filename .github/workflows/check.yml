@@ -29,6 +29,13 @@ jobs:
           mkdir -p data
           curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/live.json?ref=data" -o data/live.json || rm -f data/live.json
         env: { GH_TOKEN: "${{ github.token }}" }
+      - name: 취소 자리 기록 받기
+        # 받지 못한 것(오류)과 아직 없는 것(404)을 구분한다. 받지 못했을 때 빈 기록으로 덮어쓰지 않기 위해서다
+        run: |
+          mkdir -p record
+          code=$(curl -sSL -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/record.json?ref=record" -o record/record.json) || code=000
+          echo "RECORD_STATE=$code" >> "$GITHUB_ENV"
+        env: { GH_TOKEN: "${{ github.token }}" }
       - name: 확인하고 알리기
         run: node src/tick.mjs data
         env:
@@ -36,6 +43,7 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
           GH_TOKEN: ${{ github.token }}
+          RECORD_FILE: record/record.json
           TEST_PUSH: ${{ inputs.test == true }}
       - name: 자료 올리기
         # data 가지에는 가장 최근 자료 한 벌만 둔다
@@ -43,4 +51,13 @@ jobs:
           cd data && git init -q -b data && git add live.json
           git -c user.name=neoreun-court -c user.email=actions@users.noreply.github.com commit -qm "자료 갱신"
           git push -qf "https://x-access-token:$GH_TOKEN@${GITHUB_SERVER_URL#https://}/$GITHUB_REPOSITORY" data
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: 취소 자리 기록 올리기
+        # record 가지에도 한 벌만 둔다. 처음 만들 때는 덮어쓰지 않고 올려서, 이미 있는 기록을 지우지 않는다
+        run: |
+          [ -f record/record.json.new ] || exit 0
+          cd record && mv record.json.new record.json && git init -q -b record && git add record.json
+          git -c user.name=neoreun-court -c user.email=actions@users.noreply.github.com commit -qm "취소 자리 기록 갱신"
+          force=-f; [ "$RECORD_STATE" = 200 ] || force=
+          git push -q $force "https://x-access-token:$GH_TOKEN@${GITHUB_SERVER_URL#https://}/$GITHUB_REPOSITORY" record || echo "::warning::취소 자리 기록을 올리지 못했습니다."
         env: { GH_TOKEN: "${{ github.token }}" }
