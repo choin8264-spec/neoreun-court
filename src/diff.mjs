@@ -3,7 +3,7 @@
 import "../public/when.js";
 import { readFile, writeFile } from "node:fs/promises";
 
-const key = x => x.u + "|" + (x.d || "") + "|" + (x.t || "");
+export const key = x => x.u + "|" + (x.d || "") + "|" + (x.t || "");
 export function opened(prev, next) {
   if (!prev?.ok || !next?.ok) return [];
   const had = new Set(prev.items.filter(x => x.s === "open").map(key)), last = prev.until || prev.items.map(x => x.d || "").sort().at(-1) || "";
