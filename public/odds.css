@@ -1,0 +1,2 @@
+/* 취소 자리 예보 (odds.js). 색은 style.css의 변수를 그대로 쓴다 */
+.odds{margin-top:24px;padding:14px 16px;border-radius:var(--r);background:var(--soft)}#sheet .odds h3{margin:0 0 4px;font-size:14px;color:var(--dim)}.odds b{font-weight:700}.odds p{margin:2px 0 0;font-size:14px;color:var(--dim)}
