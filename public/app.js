@@ -11,7 +11,7 @@ const wideScreen = matchMedia("(min-width:900px)");
 
 // ── 저장되는 것: 즐겨찾기, 직접 추가한 코트, 맞춤 알림, 내 조건, 내 위치, 내 예약과 기록 ──
 const blank = { fav: COURTS.filter(c => c.fav).map(c => c.id), custom: [], cond: { on: false, days: [], times: [], areas: [], indoor: false }, loc: { lat: 37.5663, lon: 126.9779, name: "서울시청 근처" }, bookings: [], alerts: {}, full: {}, view: {} };
-let prefs = { ...blank }, db = null, loaded = false, live = {}, feed = [], wx = null;
+let prefs = { ...blank }, db = null, loaded = false, live = {}, feed = [], wx = null, rated = {};
 // 공개 주소에서는 따로 저장된 자료를 읽고 휴대폰 알림을 쓴다
 const DATA = document.querySelector('meta[name="baro:data"]')?.content;
 try { prefs = { ...blank, ...JSON.parse(localStorage.getItem("baro-prefs") || "{}") }; } catch {}
@@ -23,11 +23,12 @@ async function save() {
 
 // ── 화면 상태 ──
 let sel = today(), month = sel.slice(0, 7), calOpen = false, mode = "list", limit = 30, chosen = null, map = null, soonView = true;
-const clean = { kind: "", io: "", region: "", week: "", fav: false, mine: false, alert: false, openOnly: true, am: false, pm: false, eve: false, areas: [], sort: "near", priced: false, residents: false };
+const clean = { kind: "", io: "", regions: [], week: "", fav: false, mine: false, alert: false, openOnly: true, am: false, pm: false, eve: false, areas: [], sort: "near", priced: false, residents: false };
 const f = { ...clean }; let mapOpen = false;
 // 지난번에 고른 조건을 다음에도 그대로 (실내외, 지역, 정렬)
-const KEEP = ["io", "region", "areas", "sort", "residents"];
-const recall = () => { for (const k of KEEP) if (prefs.view?.[k] != null) f[k] = prefs.view[k]; };
+const KEEP = ["io", "regions", "areas", "sort", "residents"];
+// 지역을 하나만 고르던 때 저장한 값(region)도 이어받는다
+const recall = () => { for (const k of KEEP) if (prefs.view?.[k] != null) f[k] = prefs.view[k]; if (!prefs.view?.regions && prefs.view?.region) f.regions = [prefs.view.region]; };
 const remember = more => { prefs.view = { ...prefs.view, ...Object.fromEntries(KEEP.map(k => [k, f[k]])), ...more }; save(); };
 recall();
 
@@ -48,23 +49,56 @@ const isFav = id => prefs.fav.includes(id);
 // 위치를 모르는 코트는 지역 중심으로 봄 (정확도 2)
 function spot(c) { const g = GEO[c.id] || (AREAS[c.area] && [...AREAS[c.area], 2]); return g ? { lat: g[0], lon: g[1], rough: g[2] } : null; }
 const here = () => prefs.loc;
-const km = c => { const p = spot(c); return p ? MAP.km(here(), p) : 999; };
+// 전국 목록을 거리로 늘어놓을 때 같은 계산을 되풀이하지 않는다
+let kmMemo = new Map(), kmAt = "";
+const km = c => { const at = here().lat + "," + here().lon; if (at !== kmAt) { kmAt = at; kmMemo = new Map(); } if (!kmMemo.has(c.id)) { const p = spot(c); kmMemo.set(c.id, p ? MAP.km(here(), p) : 999); } return kmMemo.get(c.id); };
 const kmArea = a => AREAS[a] ? MAP.km(here(), { lat: AREAS[a][0], lon: AREAS[a][1] }) : 999;
-const kmText = c => { const d = km(c), p = spot(c); return d === 999 ? "" : p.rough === 2 ? `약 ${Math.max(1, Math.round(d))}km` : d < 1 ? Math.round(d * 10) * 100 + "m" : d.toFixed(1) + "km"; };
+const kmText = c => { const d = km(c), p = spot(c); return d === 999 ? "" : p.rough > 1 ? `약 ${Math.max(1, Math.round(d))}km` : d < 1 ? Math.round(d * 10) * 100 + "m" : d.toFixed(1) + "km"; };
 // 지역 버튼: 구와 시를 생활권으로 묶는다. 표에 없는 지역은 좌표가 가장 가까운 묶음에 넣는다
-const REGIONS = { sw: ["서울 서남", "강서 양천 구로 금천 영등포 동작 관악"], se: ["서울 동남", "서초 강남 송파 강동"], nw: ["서울 도심·서북", "종로 중구 용산 마포 서대문 은평"], ne: ["서울 동북", "성동 광진 동대문 중랑 성북 강북 도봉 노원"], gw: ["경기 서부", "부천 광명 시흥 안산 김포"], gs: ["경기 남부", "안양 과천 군포 의왕 수원 화성 용인 평택"], ge: ["경기 동부", "성남 하남 광주 이천 양평 구리 남양주 가평"], gn: ["경기 북부", "고양 파주 양주"] };
-const regionCache = new Map(Object.entries(REGIONS).flatMap(([k, [, as]]) => as.split(" ").map(a => [a, k])));
+const REGIONS = {
+  sw: ["서울 서남", "강서,양천,구로,금천,영등포,동작,관악"],
+  se: ["서울 동남", "서초,강남,송파,강동"],
+  nw: ["서울 도심·서북", "종로,중구,용산,마포,서대문,은평"],
+  ne: ["서울 동북", "성동,광진,동대문,중랑,성북,강북,도봉,노원"],
+  gw: ["경기 서부", "부천,광명,시흥,안산,김포"],
+  gs: ["경기 남부", "안양,과천,군포,의왕,수원,화성,용인,평택,오산,안성"],
+  ge: ["경기 동부", "성남,하남,경기 광주,이천,여주,양평,구리,남양주,가평"],
+  gn: ["경기 북부", "고양,파주,양주,의정부,동두천,포천,연천"],
+  ic: ["인천", "인천 강화,인천 계양,인천 부평,인천 서해,인천 검단,인천 제물포,인천 영종,인천 미추홀,인천 남동,인천 연수,인천 옹진"],
+  gwon: ["강원", "춘천,철원,화천,양구,인제,홍천,횡성,원주,평창,정선,영월,태백,삼척,동해,강릉,양양,속초,강원 고성"],
+  cn: ["대전·세종·충남", "대전 유성,대전 서구,대전 중구,대전 동구,대전 대덕,세종,천안,아산,당진,서산,태안,홍성,예산,공주,청양,보령,서천,부여,논산,계룡,금산"],
+  cb: ["충북", "청주,충주,제천,단양,음성,진천,증평,괴산,보은,옥천,영동"],
+  dg: ["대구·경북", "대구 중구,대구 동구,대구 서구,대구 남구,대구 북구,대구 수성,대구 달서,대구 달성,대구 군위,포항,경주,영천,경산,청도,구미,김천,칠곡,성주,고령,상주,문경,예천,안동,영주,봉화,의성,청송,영양,영덕,울진,울릉"],
+  bs: ["부산·울산", "부산 해운대,부산 수영,부산 남구,부산 연제,부산 동래,부산 금정,부산 기장,부산 부산진,부산 북구,부산 사상,부산 강서,부산 사하,부산 서구,부산 중구,부산 동구,부산 영도,울산 중구,울산 남구,울산 동구,울산 북구,울산 울주"],
+  gm: ["경남", "창원,김해,양산,밀양,창녕,함안,의령,진주,사천,산청,함양,거창,합천,하동,남해,경남 고성,통영,거제"],
+  jb: ["전북", "전주,완주,익산,군산,김제,정읍,부안,고창,순창,임실,남원,장수,무주,진안"],
+  jn: ["광주·전남", "광주 동구,광주 서구,광주 남구,광주 북구,광주 광산,목포,여수,순천,광양,나주,담양,곡성,구례,고흥,보성,화순,장흥,강진,해남,영암,무안,함평,영광,장성,완도,진도,신안"],
+  jj: ["제주", "제주,서귀포"]
+};
+const regionCache = new Map(Object.entries(REGIONS).flatMap(([k, [, as]]) => as.split(",").map(a => [a, k])));
 function regionOf(a) {
   if (regionCache.has(a)) return regionCache.get(a);
-  const p = AREAS[a]; let best = "", bd = 30; if (p) for (const [b, k] of Object.entries(REGIONS).flatMap(([k, [, as]]) => as.split(" ").map(b => [b, k]))) { const q = AREAS[b], d = q ? MAP.km({ lat: p[0], lon: p[1] }, { lat: q[0], lon: q[1] }) : 99; if (d < bd) { bd = d; best = k; } }
+  const p = AREAS[a]; let best = "", bd = 30; if (p) for (const [b, k] of Object.entries(REGIONS).flatMap(([k, [, as]]) => as.split(",").map(b => [b, k]))) { const q = AREAS[b], d = q ? MAP.km({ lat: p[0], lon: p[1] }, { lat: q[0], lon: q[1] }) : 99; if (d < bd) { bd = d; best = k; } }
   regionCache.set(a, best); return best;
 }
+// 고른 지역: 지역 묶음과 구·시를 함께 고를 수 있고, 그 가운데 어디든 맞으면 된다
+const zoned = () => f.regions.length + f.areas.length > 0;
+const inZone = a => f.regions.includes(regionOf(a)) || f.areas.includes(a);
+const inRegion = k => f.areas.filter(a => regionOf(a) === k);
+const zoneNames = () => [...f.regions.map(k => REGIONS[k]?.[0]), ...f.areas].filter(Boolean);
 const query = () => $("#q").value.replace(/\s+/g, "").toLowerCase();
+// 띄어 쓴 낱말이 모두 들어 있으면 찾은 것으로 본다. "부산 실내", "강원도"처럼 지역 묶음 이름으로도 찾는다
+const flat = t => t.replace(/\s+/g, "").toLowerCase(), texts = new WeakMap();
+function hits(c, extra) {
+  if (!texts.has(c)) texts.set(c, flat(c.name + c.area + (c.kr ? "" : c.note || "") + (REGIONS[regionOf(c.area)]?.[0] || "") + (c.indoor === true || c.indoor === "both" ? "실내" : "")));
+  const t = texts.get(c) + flat(extra);
+  return t.includes(query()) || $("#q").value.toLowerCase().trim().split(/\s+/).every(w => t.includes(w) || (w.length > 2 && t.includes(w.replace(/(특별자치|특별|광역)?[도시군구]$/, ""))));
+}
 function pass(c, extra = "") {
   const q = query();
-  if (q && !(c.name + c.area + (c.note || "") + extra).replace(/\s+/g, "").toLowerCase().includes(q)) return false;
+  if (q && !hits(c, extra)) return false;
   if (f.kind ? c.kind !== f.kind : c.kind === "lesson" && !isFav(c.id) && !q) return false;
-  return !(f.fav && !isFav(c.id)) && ioHas(c, f.io) && !(f.region && regionOf(c.area) !== f.region) && !(f.areas.length && !f.areas.includes(c.area)) && !(f.priced && c.price == null);
+  return !(f.fav && !isFav(c.id)) && ioHas(c, f.io) && !(zoned() && !inZone(c.area)) && !(f.priced && c.price == null);
 }
 const order = (a, b) => (f.sort === "price" ? (priceOf(a) ?? 1e9) - (priceOf(b) ?? 1e9) : 0) || (f.sort === "name" ? 0 : km(a) - km(b)) || a.name.localeCompare(b.name, "ko");
 
@@ -139,12 +173,14 @@ const ioTags = c => c.indoor === "both" ? ioTag("in") + ioTag("out") : ioTag(c.i
 const kindTag = c => `<span class="kind k-${esc(c.kind)}"><i class="dot"></i>${KN[c.kind]}</span>${ioTags(c)}`;
 // 실내와 실외가 함께 있는 곳: 면수와 가격을 나눠 보여 준다
 const partRows = c => { const ps = partsOf(c).filter(p => p.courts || p.priceText); return ps.length ? `<dl class="parts">${ps.map(p => `<dt>${ioTag(p.in ? "in" : "out", esc(p.t))}</dt><dd>${esc(p.courts)}${p.priceText ? `<br>${esc(p.priceText)}` : ""}</dd>`).join("")}</dl>` : ""; };
-const rentText = c => ({ regular: "매주 정기대관", hourly: "시간제 연습 가능", lesson: "레슨만 안내", ask: "대관 여부 미확인" })[c.rent] || "";
-const facts = (c, more = "") => [KN[c.kind], c.indoor === "both" ? "실내·실외" : c.indoor === true ? "실내" : c.indoor === false ? "실외" : "실내외 미확인", c.courts && !c.parts ? c.courts : "", c.area].filter(Boolean).map(esc).join(" · ") + more + (rentText(c) ? ` <span class="tag">${rentText(c)}</span>` : "");
+const rentText = c => ({ regular: "매주 정기대관", hourly: "시간제 연습 가능", lesson: "레슨만 안내", ask: "대관 여부 미확인", new: "대관 여부 미확인", pub: "이용 방법 미확인" })[c.rent] || "";
+// 회원 후기의 별점(src/stars.mjs가 모은 것)
+const rateTag = c => { const r = rated[c.id]; return r ? `<span class="rt">★ ${r[0].toFixed(1)}</span> 후기 ${r[1]} · ` : ""; };
+const facts = (c, more = "") => rateTag(c) + [KN[c.kind], c.indoor === "both" ? "실내·실외" : c.indoor === true ? "실내" : c.indoor === false ? "실외" : "실내외 미확인", c.courts && !c.parts ? c.courts : "", c.area].filter(Boolean).map(esc).join(" · ") + more + (rentText(c) ? ` <span class="tag">${rentText(c)}</span>` : "");
 const kmPill = c => kmText(c) ? `<span class="km">${esc(kmText(c))}</span>` : "";
 // 실제 사진(photos.js)이 없는 코트에 쓰는 그림: 3D로 만든 예시이며 그 코트의 사진이 아니다. 바닥은 확인된 재질이나 실내외를 따르고, 한 코트는 늘 같은 그림을 쓴다
 const SHOTS = { hard: ["blue", "green"], turf: ["turf"], clay: ["clay"], in: ["blue", "green"], out: ["blue", "green", "turf"] }, OUTDOOR = ["low", "air", "ball", "net", "top"];
-const floorOf = c => { const t = (c.courts || "") + (c.note || "") + c.name; return c.indoor === true ? "in" : /클레이/.test(t) ? "clay" : /인조잔디/.test(t) ? "turf" : /하드/.test(t) ? "hard" : "out"; };
+const floorOf = c => { const t = (c.courts || "") + (c.note || "") + c.name; return c.indoor === true || (c.indoor === "both" && f.io === "in") ? "in" : /클레이/.test(t) ? "clay" : /인조잔디/.test(t) ? "turf" : /하드/.test(t) ? "hard" : "out"; };
 function shot(c, night) {
   let k = 7; for (const x of c.id) k = (k * 31 + x.charCodeAt(0)) % 9973;
   const fl = floorOf(c), skin = SHOTS[fl][k % SHOTS[fl].length], set = fl === "in" ? ["in1", "in2", "in3"] : OUTDOOR;
@@ -158,8 +194,8 @@ const priceLine = c => partRows(c) ? "" : /\d|무료/.test(c.priceText || "") ? 
 // 코트 한 줄: 왼쪽 그림, 오른쪽에 이름과 거리, 그 아래로 시간 버튼
 const row = (c, { n = 0, more = "", data = "court", night = false, on = false, table = false } = {}, inner = "") => `<article class="court${on ? " on" : ""}${table ? " tb" : ""}" data-id="${esc(c.id)}"><button class="pic" data-${data}="${esc(c.id)}" tabindex="-1" aria-hidden="true">${thumb(c, n, night)}</button><div class="bd"><div class="ct"><button class="nm" data-${data}="${esc(c.id)}"><b>${esc(c.name)}</b><span>${facts(c, more)}</span>${priceLine(c)}</button><div class="side">${kmPill(c)}${star(c)}</div></div>${inner}</div></article>`;
 const go = (u, t = "예약하기", k = "") => safeUrl(u) ? `<a class="go ${k}" href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : "";
-const naver = c => "https://map.naver.com/p/search/" + encodeURIComponent(c.name);
-const linkText = c => /map\.naver/.test(c.url) ? "네이버에서 확인" : "예약 페이지";
+const naver = c => "https://map.naver.com/p/search/" + encodeURIComponent((c.kr && !c.name.startsWith(c.area) ? c.area + " " : "") + c.name);
+const linkText = c => /map\.naver/.test(c.url) ? "네이버에서 확인" : c.site ? "지역 예약 사이트" : "예약 페이지";
 // 예약 페이지로 나간 자리를 기억해 두는 표시
 const bk = (x, d) => ` data-bk="${esc(JSON.stringify({ c: x.c, d: x.d || d, t: x.t || "", e: x.e || "", k: fullKey(x, d) }))}"`;
 // 같은 시간대는 버튼 하나로 묶고, 코트가 여럿이면 눌러서 고른다
@@ -212,17 +248,26 @@ const dayWord = d => `${d === today() ? "오늘 " : d === nextDays(2)[1] ? "내�
 const wordOf = d => d === today() ? "오늘" : d === nextDays(2)[1] ? "내일" : dayWord(d);
 // ── 테니스 지수: 고른 날 가장 치기 좋은 시간의 점수와 시간별 막대 ──
 const BAR0 = 6, BAR1 = 22;
-function hourBars(d, x) {
-  const from = dayFrom(d), hs = Array.from({ length: BAR1 - BAR0 }, (_, i) => SKY.hour(wx, here(), d, BAR0 + i));
+function hourBars(d, x, at = here()) {
+  const from = dayFrom(d), hs = Array.from({ length: BAR1 - BAR0 }, (_, i) => SKY.hour(wx, at, d, BAR0 + i));
   return `<span class="hb" aria-hidden="true">${hs.map((o, i) => `<i class="${o ? o.lv : ""}${BAR0 + i < from ? " gone" : x.a != null && BAR0 + i >= x.a && BAR0 + i < x.b ? " in" : ""}" style="height:${o ? Math.max(12, o.score) : 4}%"></i>`).join("")}</span><span class="hx" aria-hidden="true">${[6, 10, 14, 18].map(h => `<i>${h}시</i>`).join("")}</span>`;
 }
 const nearWord = d => nextDays(7).includes(d) && !["오늘", "내일"].includes(wordOf(d)) ? WD[parseDay(d).getDay()] + "요일" : wordOf(d);
+// 오늘 남은 시간이 없으면 내일을 보여 준다
+const skyDay = () => { const d = soonView ? today() : sel; return d === today() && new Date().getHours() >= 21 ? nextDays(2)[1] : d; };
 function drawSky() {
-  // 오늘 남은 시간이 없으면 내일을 보여 준다
-  const base = soonView ? today() : sel, d = base === today() && new Date().getHours() >= 21 ? nextDays(2)[1] : base, x = sky() && SKY.day(wx, here(), d, dayFrom(d)), el = $("#sky");
+  const d = skyDay(), x = sky() && SKY.day(wx, here(), d, dayFrom(d)), el = $("#sky");
   el.disabled = !sky(); el.className = x ? x.lv : "none";
   el.innerHTML = x ? `<span class="pt"><b>${x.score}</b><small>테니스 지수</small></span><span class="sx"><strong>${esc(SKY.title(x, nearWord(d)))}</strong><span>${icon(x.icon)}${x.lo}° / ${x.hi}°${x.r >= 20 ? ` · 비 ${x.r}%` : ""} · 바람 ${x.w}m/s · 일몰 ${SKY.sunset(d, here())}</span></span>${hourBars(d, x)}`
     : `<span class="sx"><strong>${esc(wordOf(d))}, 어디서 칠까요?</strong><span>${sky() ? "이날은 아직 예보가 없어요. 8일 앞까지 볼 수 있어요." : "날씨를 불러오면 치기 좋은 시간을 알려 드려요."}</span></span>`;
+}
+// 레슨장을 뺀 실내 코트 수
+const indoors = () => [...courts().values()].filter(c => c.kind !== "lesson" && ioHas(c, "in") && nearZone(c)).length;
+// 치기 좋지 않은 날에는 실내를 권한다. 위의 테니스 지수와 같은 날을 본다
+const WARM = { "추위": "추운 날엔 실내 어때요?", "한파": "추운 날엔 실내 어때요?", "더위": "더운 날엔 실내 어때요?", "폭염": "더운 날엔 실내 어때요?", "비": "비 오는 날엔 실내 어때요?", "비 조금": "비가 올 수 있어요. 실내 어때요?", "눈": "눈 오는 날엔 실내 어때요?", "바람": "바람 부는 날엔 실내 어때요?", "강풍": "바람 부는 날엔 실내 어때요?", "젖은 코트": "코트가 젖었어요. 실내 어때요?" };
+function drawWarm() {
+  const d = skyDay(), x = sky() && SKY.day(wx, here(), d, dayFrom(d)), n = x && x.lv !== "good" && f.io !== "in" ? indoors() : 0;
+  $("#warm").innerHTML = n ? `<button data-inout="in"><span><b>${WARM[x.why] || "실내 코트는 어때요?"}</b>${zoned() ? "고른 지역에" : "50km 안에"} 실내 코트 ${n}곳</span><i>보기</i></button>` : "";
 }
 function drawHead() {
   const st = streak(plays().map(b => b.d));
@@ -286,26 +331,41 @@ function found() {
 // 24시간 안에 새로 난 자리. 실제로 읽은 자료(feed)만 센다
 const newItems = () => feed.filter(x => Date.now() - new Date(x.at) < 864e5 && (x.d || x.to || today()) >= today() && safeUrl(x.u) && courts().get(x.c)).sort((a, b) => b.at.localeCompare(a.at));
 const newsSheet = () => open("새로 난 자리", `<p class="sub">지난 24시간 동안 새로 나온 자리예요. 이미 예약됐을 수 있어요.</p>${newItems().map(x => { const c = courts().get(x.c), v = x.d && !x.t ? null : hours(x); return `<div class="line"><div><h3>${esc(c.name)} ${esc(courtNo(x.n || ""))}</h3><p>${esc([x.d ? dayWord(x.d) : "", v?.label, kmText(c), ago(x.at)].filter(Boolean).join(" · "))}</p></div>${go(x.u, "예약")}</div>`; }).join("") || `<p class="sub">아직 없어요.</p>`}`);
-const creditSheet = () => open("코트 사진 출처", Object.entries(PHOTOS).map(([id, p]) => `<p><b>${esc(courts().get(id)?.name || p.title)}</b><br>${credit(p)}</p>`).join(""));
+const creditSheet = () => open("코트 사진 출처", Object.entries(PHOTOS).map(([id, p]) => `<h3>${esc(courts().get(id)?.name || p.title)}</h3><p class="sub">${credit(p)}</p>`).join(""));
 function footer() {
   const bad = Object.values(live).filter(L => !L.ok).map(L => L.label), st = Object.values(live).filter(L => L.ok && L.at).map(L => +new Date(L.at));
-  return `<p class="sub">${st.length ? "접수 상태 확인: " + ago(Math.max(...st)) + ". " : ""}${bad.length ? "이번에 읽지 못한 곳: " + esc(bad.join(", ")) + ". " : ""}거리는 직선거리이고, 약이 붙은 곳은 동네 중심으로 잰 값이에요. 사진이 없는 코트의 그림은 예시라서 실제 모습과 달라요. 지도 자료 © OpenStreetMap contributors, Overture Maps.</p>${Object.keys(globalThis.PHOTOS || {}).length ? `<button class="txt" data-credits>코트 사진 출처</button>` : ""}`;
+  return `<p class="sub">${st.length ? "접수 상태 확인: " + ago(Math.max(...st)) + ". " : ""}${bad.length ? "이번에 읽지 못한 곳: " + esc(bad.join(", ")) + ". " : ""}거리는 직선거리이고, 약이 붙은 곳은 동네 중심으로 잰 값이에요. 사진이 없는 코트의 그림은 예시라서 실제 모습과 달라요. 지도 자료 © OpenStreetMap contributors, Overture Maps. 전국 코트 목록은 문화체육관광부와 지방자치단체의 공공시설 자료, 소상공인시장진흥공단의 상가 자료로 만들었어요.</p>${Object.keys(globalThis.PHOTOS || {}).length ? `<button class="txt" data-credits>코트 사진 출처</button>` : ""}`;
 }
 const SORTS = [["near", "거리순"], ["soon", "시간순"], ["price", "가격순"]];
 const cards = xs => `<div class="cards">${xs.join("")}</div>`;
+const toMap = `<a class="tomap" href="#map-view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-2.500 6 2.500 6-2.500v14.500L15 20.500 9 18l-6 2.500z"/><path d="M9 3.500V18M15 6v14.500"/></svg>지도 보기</a>`;
+// 고른 지역, 고르지 않았으면 내 위치에서 50km 안
+const nearZone = c => zoned() ? inZone(c.area) : km(c) <= 50;
+const indoorList = () => f.io === "in" && !query() && !f.fav && !f.mine && !f.alert && !["private", "lesson"].includes(f.kind);
 const V = {
   find() {
-    const { gs, maybe, rest } = found(), only = onlyOpen(), q = query(), seen = Object.values(live).filter(L => L.ok && L.covers).map(L => +new Date(L.at)), nw = newItems().length; let h = "";
+    if (indoorList()) return V.indoor();
+    let { gs, maybe, rest } = found(); const q = query();
+    // 고른 지역이나 내 위치 50km 안에 빈자리를 읽는 코트가 없으면 먼 곳의 빈자리 대신 그 지역의 코트를 보여 준다
+    const zone = nearZone, read = new Set(Object.values(live).flatMap(L => L.covers || []));
+    const reads = c => c.auto || read.has(c.id);
+    const blind = !!Object.keys(live).length && !q && !f.fav && !f.mine && !f.alert && !["private", "lesson"].includes(f.kind) && ![...courts().values()].some(c => reads(c) && zone(c)), around = blind ? rest.filter(zone) : rest;
+    if (blind) { gs = []; maybe = []; rest = around; }
+    // 여러 지역을 골랐을 때, 그 가운데 빈자리를 읽지 못하는 곳은 따로 알려 준다
+    const seenIn = new Set([...courts().values()].filter(reads).flatMap(c => [c.area, regionOf(c.area)])), unread = blind || !Object.keys(live).length ? [] : [...f.regions.filter(k => !seenIn.has(k)).map(k => REGIONS[k]?.[0]), ...f.areas.filter(a => !seenIn.has(a))].filter(Boolean);
+    const only = onlyOpen() && !blind, seen = Object.values(live).filter(L => L.ok && L.covers).map(L => +new Date(L.at)), nw = newItems().length; let h = "";
     // 찾은 것이 하나도 없으면 빈 목록 대신 코트를 알려 달라고 한다
     if (q && !gs.length && !maybe.length && !rest.length) return `<div class="box"><p><strong>찾는 코트가 목록에 없어요.</strong></p><button class="go alt wide" data-reset>검색과 조건 지우기</button></div>` + askCourt() + footer();
-    if (gs.length || !(q || ["private", "lesson"].includes(f.kind))) {
-      h += `<div class="head"><h2>${soonView ? "빈자리 코트" : (sel === today() ? "오늘" : +sel.slice(8) + "일") + " 빈자리"} <em>${gs.length}곳</em></h2>${soonView ? "" : `<button class="txt" data-mode="${mode === "table" ? "list" : "table"}">${mode === "table" ? "목록" : "시간표"}</button>`}<a class="tomap" href="#map-view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-2.500 6 2.500 6-2.500v14.500L15 20.500 9 18l-6 2.500z"/><path d="M9 3.500V18M15 6v14.500"/></svg>지도 보기</a></div>
+    if (zoned()) h += `<p class="zone">${esc(zoneNames().join(", "))}에서 찾고 있어요</p>`;
+    if (blind) h += `<div class="box"><p><strong>이 지역은 아직 빈자리를 읽지 못해요.</strong></p><p>코트마다 예약 페이지나 지도에서 확인해 주세요. 빈자리는 지금 서울과 경기 일부에서 보여 드려요.</p>${rest.length ? "" : "<p>이 조건에 맞는 공공·사설 코트는 목록에 없어요. 레슨장도 눌러 보세요.</p>"}</div>`;
+    else if (gs.length || !(q || ["private", "lesson"].includes(f.kind))) {
+      h += `<div class="head"><h2>${soonView ? "빈자리 코트" : (sel === today() ? "오늘" : +sel.slice(8) + "일") + " 빈자리"} <em>${gs.length}곳</em></h2>${soonView ? "" : `<button class="txt" data-mode="${mode === "table" ? "list" : "table"}">${mode === "table" ? "목록" : "시간표"}</button>`}${toMap}</div>
         <div class="under"><button class="live" data-news${nw ? "" : " disabled"}><i></i>${seen.length ? ago(Math.min(...seen)) : "확인 중"}${nw ? ` · 새 자리 <b>${nw > 59 ? "60+" : nw}</b>` : ""}</button><div class="seg" role="group" aria-label="정렬">${SORTS.map(([k, t]) => `<button data-sort="${k}" aria-pressed="${f.sort === k}">${t}</button>`).join("")}</div></div>`;
       if (gs.length) h += (mode === "table" && !soonView ? axis : "") + cards(gs.slice(0, limit).map(g => mode === "table" && !soonView ? row(g[0].c, { table: true }, bar(g)) : card(g[0].c, g)));
       else if (!Object.keys(live).length) h += `<div class="box"><p><strong>예약 정보를 불러오는 중이에요.</strong></p></div>`;
       else h += `<div class="box"><p><strong>${f.alert ? "내 알림에 맞는 빈자리가 아직 없어요." : "이 조건에 맞는 빈자리가 없어요."}</strong></p><p>${soonView ? "앞으로 2주를 모두 찾아봤어요." : "다른 날짜를 누르거나 조건을 줄여 보세요."}</p>${anyFilter() ? `<button class="go alt wide" data-reset>조건 모두 지우기</button>` : ""}</div>`;
     }
-    if (only) { const n = maybe.length + rest.length; if (n) h += `<button class="rest" data-f="openOnly"><b>직접 확인할 코트 ${n}곳 더 보기</b><span>앱이 빈자리를 읽지 못하거나 지금 자리가 없는 곳이에요</span></button>`; }
+    if (only) { const n = maybe.length + rest.length; if (n) h += `<button class="rest" data-f="openOnly"><b>직접 확인할 코트 ${n}곳 더 보기</b><span>${unread.length ? esc(unread.join(", ")) + ": 아직 앱이 빈자리를 읽지 못하는 지역이에요" : "앱이 빈자리를 읽지 못하거나 지금 자리가 없는 곳이에요"}</span></button>`; }
     else {
       if (maybe.length) h += `<div class="head"><h2>접수 중, 빈자리는 미확인 <em>${maybe.length}곳</em></h2></div><p class="sub">이미 다 찼을 수 있어요. 누르면 예약 사이트가 열려요.</p>` + cards(maybe.slice(0, limit).map(g => card(g[0].c, g)));
       const lost = f.io ? [...courts().values()].filter(c => { const k = f.io; f.io = ""; const y = c.indoor == null && pass(c); f.io = k; return y; }).length : 0;
@@ -315,11 +375,22 @@ const V = {
     const hid = Object.values(prefs.full || {}).filter(at => at > Date.now() - 864e5).length; if (hid) h += `<button class="txt" data-unhide>자리 없어서 숨긴 ${hid}건 다시 보기</button>`;
     return h + askCourt() + footer();
   },
+  // 실내만 볼 때: 빈자리를 읽는 실내 코트가 거의 없으므로 "0곳"이라고 하지 않고, 빌릴 수 있는 곳을 바로 보여 준다
+  indoor() {
+    const { gs, maybe, rest } = found(), open = new Map(maybe.map(g => [g[0].c.id, g])), all = [...maybe.map(g => g[0].c), ...rest].filter(nearZone).sort(order), can = c => ["once", "site"].includes(c.rent), sure = all.filter(can), ask = all.filter(c => !can(c));
+    const lost = [...courts().values()].filter(c => c.indoor == null && c.kind !== "lesson" && nearZone(c)).length, lessons = [...courts().values()].filter(c => c.kind === "lesson" && ioHas(c, "in") && (!zoned() || inZone(c.area))).length, part = xs => cards(xs.slice(0, limit).map(c => card(c, open.get(c.id))));
+    return `${zoned() ? `<p class="zone">${esc(zoneNames().join(", "))}에서 찾고 있어요</p>` : ""}${gs.length ? `<div class="head"><h2>실내 빈자리 <em>${gs.length}곳</em></h2></div>` + cards(gs.slice(0, limit).map(g => card(g[0].c, g))) : ""}
+      <div class="head"><h2>빌릴 수 있는 실내 코트 <em>${sure.length}곳</em></h2>${toMap}</div><div class="under"><span class="sub">${zoned() ? "고른 지역" : "내 위치에서 50km 안"}</span><div class="seg" role="group" aria-label="정렬">${SORTS.filter(([k]) => k !== "soon").map(([k, t]) => `<button data-sort="${k}" aria-pressed="${f.sort === k || (k === "near" && f.sort === "soon")}">${t}</button>`).join("")}</div></div>
+      <p class="sub">비, 바람, 추위와 상관없이 칠 수 있어요. 빈 시간은 예약 페이지에서 확인해 주세요.</p>${sure.length ? part(sure) : `<div class="box"><p><strong>${zoned() ? "고른 지역" : "가까운 곳"}에서는 아직 찾지 못했어요.</strong></p><p>다른 지역을 함께 골라 보세요.</p></div>`}
+      ${ask.length ? `<div class="head"><h2>대관 여부를 물어볼 곳 <em>${ask.length}곳</em></h2></div><p class="sub">실내인 것은 알지만 코트를 빌려 주는지는 아직 확인하지 못했어요.</p>${part(ask)}` : ""}
+      ${Math.max(sure.length, ask.length, gs.length) > limit ? `<button class="go alt wide" data-more>더 보기</button>` : ""}
+      ${lessons ? `<button class="rest" data-set="kind:lesson"><b>실내 레슨장 ${lessons}곳 보기</b><span>코트만 빌리기는 어려운 곳이 많아요</span></button>` : ""}${lost ? `<p class="sub note">실내인지 실외인지 모르는 ${lost}곳은 뺐어요.</p>` : ""}` + askCourt() + footer();
+  },
   // 지도 아래 목록: 지금 지도에 보이는 코트만
   "map-view"() {
-    const { gs, maybe, rest } = found(), only = onlyOpen(), box = map?.getBounds(), see = c => { const s = spot(c); return s && (!box || box.contains([s.lat, s.lon])); };
+    const { gs, maybe, rest } = found(), only = onlyOpen(), box = map?.getBounds(), see = c => { const s = spot(c); return s && s.rough !== 3 && (!box || box.contains([s.lat, s.lon])); };
     const all = [...gs.map(g => [g[0].c, g]), ...(only ? [] : [...maybe.map(g => [g[0].c, g]), ...rest.map(c => [c])])], on = all.filter(([c]) => see(c)), me = chosen && courts().get(chosen), slots = on.reduce((n, [, g]) => n + (g && vacant(g[0]) ? g.length : 0), 0);
-    $("#sum").innerHTML = `<b>이 지도에 빈자리 <em>${slots.toLocaleString("ko")}</em></b><span>${soonView ? "앞으로 2주" : esc(wordOf(sel))} · 코트 ${on.length}곳</span>`;
+    $("#sum").innerHTML = `<b>이 지도에 ${f.io === "in" && !slots ? `실내 코트 <em>${on.length}곳` : `빈자리 <em>${slots.toLocaleString("ko")}`}</em></b><span>${soonView ? "앞으로 2주" : esc(wordOf(sel))} · 코트 ${on.length}곳</span>`;
     return (me ? card(me, all.find(([c]) => c.id === chosen)?.[1]) : "") + cards(on.filter(([c]) => c.id !== chosen).slice(0, limit).map(([c, g]) => card(c, g))) + (on.length > limit ? `<button class="go alt wide" data-more>더 보기</button>` : "") + (on.length ? "" : `<p class="sub">이 근처에는 조건에 맞는 코트가 없어요. 지도를 옮기거나 줄여 보세요.</p>`);
   },
   // 오픈 일정: 매달 열리는 날과 이미 공지된 접수는 달력에, 매일 열리는 곳은 따로
@@ -340,6 +411,7 @@ const V = {
   my() {
     const b = booked(), w = waiting(), ps = plays();
     return recordHead(ps) + (globalThis.ACCOUNT?.card() || "") + (globalThis.REVIEWS?.card() || "") + w.slice(0, 3).map(askPlayed).join("") + `
+    ${playOn() ? `<h2>같이 치기</h2><p class="sub">빈자리를 골라 보내면 친구들이 되는 시간을 눌러요.</p><a class="go alt wide" href="play.html">친구와 시간 맞추기</a>` : ""}
     <h2>내 예약</h2>${b.map(bookRow).join("") || `<p class="sub">예약을 마친 뒤 적어 두면 첫 화면에 다음 일정과 그때 날씨가 보여요.</p>`}<button class="go alt wide" data-book>예약 적어 두기</button>
     ${ps.length ? `<h2>최근 기록</h2>${ps.slice(0, 3).map(playRow).join("")}${ps.length > 3 ? `<button class="txt" data-plays>기록 ${ps.length}개 모두 보기</button>` : ""}` : ""}${GEAR}
     ${alertBox()}
@@ -391,9 +463,9 @@ function subsSheet(id) {
 }
 // 켠 것으로 기억한다. 실제로 구독했는지는 ntfy 안의 일이라 앱이 알 수 없다
 function markOn(id, t) { const r = prefs.alerts[id]; if (r && !r.on?.includes(t)) { r.on = [...(r.on || []), t]; save(); } }
-const anyFilter = () => f.kind || f.io || f.region || f.week || f.fav || f.mine || f.alert || f.am || f.pm || f.eve || f.areas.length || f.priced || $("#q").value;
+const anyFilter = () => f.kind || f.io || zoned() || f.week || f.fav || f.mine || f.alert || f.am || f.pm || f.eve || f.priced || $("#q").value;
 // 넓은 화면은 첫 화면 옆에 지도가 늘 있으므로 지도 탭이 따로 없다
-const tab = () => { const h = location.hash.slice(1); return !Object.hasOwn(V, h) || (h === "map-view" && wideScreen.matches) ? "find" : h; };
+const tab = () => { const h = location.hash.slice(1); return !Object.hasOwn(V, h) || h === "indoor" || (h === "map-view" && wideScreen.matches) ? "find" : h; };
 
 const SIGN = { sun: "맑음", part: "구름 조금", cloud: "흐림", rain: "비", snow: "눈", wind: "강풍" };
 const sign = d => sky() && SKY.day(wx, here(), d);
@@ -414,15 +486,16 @@ function drawDays() {
     $("#cal").innerHTML = `<div class="calhead"><button data-month="${mk(-1)}" aria-label="이전 달"${month <= t0.slice(0, 7) ? " disabled" : ""}>‹</button>${y}년 ${m}월<button data-month="${mk(1)}" aria-label="다음 달"${month >= max ? " disabled" : ""}>›</button></div><div class="cal">${[...WD].map(w => `<span>${w}</span>`).join("")}${c}</div>`;
   }
 }
-const DRAWN = () => { courtCache = null; dayCache = new Map(); };
+const DRAWN = () => { courtCache = null; kmMemo = new Map(); dayCache = new Map(); };
 function drawFinder() {
   const onMap = tab() === "map-view", keep = ["#regions", "#conds"].map(s => [s, $(s).scrollLeft]);
-  $("#clear").hidden = !$("#q").value; const nf = f.areas.length + f.priced + f.residents + (f.sort === "name");
+  $("#clear").hidden = !$("#q").value; const nf = f.regions.length + f.areas.length + f.priced + f.residents + (f.sort === "name");
   $("#filter").setAttribute("aria-pressed", !!nf); $("#filter span").textContent = nf ? "필터 " + nf : "필터";
-  const dist = k => Math.min(...REGIONS[k][1].split(" ").map(kmArea));
-  $("#regions").innerHTML = [["", "전체"], ...Object.keys(REGIONS).sort((a, b) => dist(a) - dist(b)).map(k => [k, REGIONS[k][0]])].map(([k, t]) => `<button data-region="${k}" aria-pressed="${f.region === k}">${t}</button>`).join("");
+  $("#regions").innerHTML = [["", "전체"], ...byDist().map(k => [k, REGIONS[k][0]])].map(([k, t]) => `<button data-region="${k}" aria-pressed="${k ? f.regions.includes(k) || inRegion(k).length > 0 : !zoned()}">${t}${k && inRegion(k).length ? ` ${inRegion(k).length}` : ""}</button>`).join("");
+  const n = indoors();
+  $("#io").innerHTML = [["", "전체"], ["in", "실내"], ["out", "실외"]].map(([k, t]) => `<button data-inout="${k}" aria-pressed="${f.io === k}">${t}${k === "in" && n ? ` <small>${n}곳</small>` : ""}</button>`).join("");
   const flag = (k, t, on = f[k]) => `<button data-f="${k}" aria-pressed="${!!on}">${t}</button>`, set = (k, v, t) => `<button data-set="${k}:${v}" aria-pressed="${f[k] === v}">${t}</button>`;
-  $("#conds").innerHTML = (canOnly() ? flag("openOnly", "빈자리만", onlyOpen()) : "") + (rules().length ? flag("alert", "내 알림") : "") + set("io", "in", "실내") + set("io", "out", "실외") + (soonView ? set("week", "we", "주말") + set("week", "wd", "평일") : "") + flag("am", "아침") + flag("pm", "낮") + flag("eve", "저녁") + set("kind", "public", "공공") + set("kind", "private", "사설") + set("kind", "lesson", "레슨장") + flag("fav", "즐겨찾기") + flag("mine", "내 조건");
+  $("#conds").innerHTML = (canOnly() && (onMap || !indoorList()) ? flag("openOnly", "빈자리만", onlyOpen()) : "") + (rules().length ? flag("alert", "내 알림") : "") + (soonView ? set("week", "we", "주말") + set("week", "wd", "평일") : "") + flag("am", "아침") + flag("pm", "낮") + flag("eve", "저녁") + set("kind", "public", "공공") + set("kind", "private", "사설") + set("kind", "lesson", "레슨장") + flag("fav", "즐겨찾기") + flag("mine", "내 조건");
   for (const [s, x] of keep) $(s).scrollLeft = x;
   const host = onMap ? $("#top") : $("#slot"); if ($("#finder").parentElement !== host) host.append($("#finder"));
 }
@@ -432,7 +505,7 @@ function draw() {
   const now = tab(), top = $("#body").scrollTop, was = document.body.dataset.tab;
   document.body.dataset.tab = now;
   document.querySelectorAll("#tabs a").forEach(a => a.hash === "#" + now ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-  if (now === "find" || now === "map-view") { drawHead(); drawFinder(); drawDays(); if (now === "find") { drawSky(); drawNext(); } }
+  if (now === "find" || now === "map-view") { drawHead(); drawFinder(); drawDays(); if (now === "find") { drawSky(); drawWarm(); drawNext(); } }
   if (was === "map-view" && now !== was) chosen = null;
   if (was !== now && now === "map-view") openH = chosen ? .5 : .1;
   $("#view").innerHTML = V[now](); $("#body").scrollTop = was === now ? top : 0; size(openH);
@@ -446,9 +519,9 @@ function pins() {
   if (!map || picking) return;
   const { gs, maybe, rest } = found(), only = tab() === "map-view" && onlyOpen(), z = map.getZoom(), box = map.getBounds().pad(.3), free = new Map(gs.map(g => [g[0].c.id, g.length])), all = [...gs.map(g => g[0].c), ...(only ? [] : [...maybe.map(g => g[0].c), ...rest])];
   if (chosen && !all.some(c => c.id === chosen) && courts().get(chosen)) all.push(courts().get(chosen));
-  layer.clearLayers(); const heaps = [], near = z > 12 ? [104, 44] : [62, 62];
+  layer.clearLayers(); const heaps = [], near = z > 12 ? [104, 44] : z < 10 ? [88, 88] : [62, 62];
   for (const c of all) {
-    const s = spot(c); if (!s || !box.contains([s.lat, s.lon])) continue;
+    const s = spot(c); if (!s || s.rough === 3 || !box.contains([s.lat, s.lon])) continue;
     const p = map.project([s.lat, s.lon], z), solo = c.id === chosen, h = !solo && heaps.find(h => !h.solo && Math.abs(h.p.x - p.x) < near[0] && Math.abs(h.p.y - p.y) < near[1]);
     h ? h.cs.push(c) : heaps.push({ p, s, cs: [c], solo });
   }
@@ -467,6 +540,11 @@ function spread(h) {
   const b = L.latLngBounds(h.cs.map(c => { const s = spot(c); return [s.lat, s.lon]; }));
   if (map.getZoom() < 16 && b.getNorthEast().distanceTo(b.getSouthWest()) > 60) return look(b.getCenter(), Math.min(16, map.getZoom() + 2));
   open(`이 자리 ${h.cs.length}곳`, cards(h.cs.sort(order).map(c => row(c, { data: "choose" }))));
+}
+// 넓은 화면에서는 고른 지역이 모두 보이게 지도를 맞춘다
+function fitZone() {
+  if (!map || tab() !== "find" || !wideScreen.matches) return;
+  const at = [...f.regions.flatMap(k => REGIONS[k]?.[1].split(",") || []), ...f.areas].map(a => AREAS[a]).filter(Boolean); if (at.length) map.fitBounds(at, { padding: [60, 60], maxZoom: 12 });
 }
 const near = () => wideScreen.matches ? 12 : 11;
 const covered = () => tab() === "map-view" ? $("#panel").offsetHeight : 0;
@@ -512,20 +590,100 @@ function pickMode(on) { picking = on; document.body.classList.toggle("picking", 
 
 // ── 아래에서 올라오는 창 ──
 const sheet = $("#sheet");
-function open(title, html) { $("#sheetin").innerHTML = `<div class="sh"><h2>${esc(title)}</h2><button class="x" data-close aria-label="닫기">✕</button></div>${html}`; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
+function open(title, html, side = "") { sheet.className = side ? "full" : ""; $("#sheetin").innerHTML = `<div class="sh"><h2 tabindex="-1" autofocus>${esc(title)}</h2>${side}<button class="x" data-close aria-label="닫기">✕</button></div>${html}`; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
 const pick = (name, opts, on) => `<div class="pick" data-pick="${name}">${opts.map(([v, t]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${on.includes(v)}">${esc(t)}</button>`).join("")}</div>`;
 const picked = n => [...document.querySelectorAll(`[data-pick="${n}"] [aria-pressed=true]`)].map(b => b.dataset.v);
+// 전국의 시군구를 다 늘어놓지 않고, 고른 지역 안이나 가까운 곳만 보여 준다. 이미 고른 곳은 늘 남긴다
+const areaNear = (ks, on) => areaList().filter(([a], i) => on.includes(a) || (ks.length ? ks.includes(regionOf(a)) : i < 30));
 const areaList = () => [...new Set([...courts().values()].map(c => c.area).filter(Boolean))].sort((a, b) => kmArea(a) - kmArea(b) || a.localeCompare(b, "ko")).map(a => [a, a]);
-const rentLong = { once: "하루 단위로 예약 가능", regular: "매주 같은 시간을 빌리는 정기대관. 1회 대관은 문의", hourly: "시간제 연습 이용 가능 확인", lesson: "홈페이지에 레슨만 안내됨", ask: "공개된 대관 안내를 찾지 못함. 가기 전에 전화로 확인" };
-// 빈자리까지 읽는 코트는 두 주치 날짜를 눌러 가며 볼 수 있다
-const dayPills = c => cover(c, today()) ? `<div class="pills" role="group" aria-label="날짜">${nextDays(14).map(d => { const n = courtItems(c.id, d).filter(vacant).length; return `<button data-courtday="${esc(c.id)}" data-d="${d}" aria-pressed="${d === sel}"${n ? "" : ' class="none"'}>${esc(dayWord(d).replace(/^(오늘|내일) /, ""))}<small>${n ? n + "자리" : "없음"}</small></button>`; }).join("")}</div>` : "";
-function courtSheet(c) {
-  const items = courtItems(c.id, sel), o = openings(false).filter(o => o.c.id === c.id), rough = spot(c)?.rough;
-  open(c.name, `<div class="top1">${thumb(c)}<p>${kmPill(c)} ${facts(c)}</p></div>${posted(c) ? "" : `<p class="sub">${real(c) ? "사진: " + credit(real(c)) : "예시 그림이에요. 실제 코트 사진이 아니에요."}</p>`}${dayPills(c)}${items.length ? `<h3>${dayText(sel)} ${vacant(items[0]) ? "빈자리" : "접수 중"}</h3>${vacant(items[0]) ? "" : `<p class="sub">빈자리는 예약 페이지에서 확인해 주세요.</p>`}${axis}${bar(items)}${slots(items)}` : cover(c) ? `<p class="sub">${dayText(sel)}에는 빈자리가 없어요.</p>` : ""}${c.parts?.some(p => p.url) ? `<div class="acts">${c.parts.map(p => go(p.url, esc(p.t) + " 예약")).join("")}</div>` : go(c.url, linkText(c) + " 열기", "wide")}${partRows(c)}<h3>정보</h3><dl>${[["실내외", c.indoor === "both" ? "실내와 실외가 모두 있음" : c.indoor === true ? "실내" : c.indoor === false ? "실외" : "확인하지 못함. 가기 전에 물어보세요"], ["대관", rentLong[c.rent]], ["가격", partRows(c) ? "" : c.priceText || (c.kind === "lesson" ? "전화로 확인" : "예약 페이지에서 확인")], ["코트", c.courts], ["메모", c.note], ["날씨", c.indoor === true || !sky() ? "" : (y => y ? `${SKY.title(y, wordOf(sel))} (${y.lo}° ~ ${y.hi}°, 비 ${y.r}%)` : "")(SKY.day(wx, spot(c) || here(), sel, dayFrom(sel)))]].filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}${c.phone ? `<dt>전화</dt><dd><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></dd>` : ""}<dt>길찾기</dt><dd><a href="${esc(naver(c))}" target="_blank" rel="noopener">네이버 지도에서 보기</a>${rough ? `<br><span class="sub">앱 지도의 핀은 ${rough === 2 ? "동네 중심" : "근처"}이라 실제 위치와 다를 수 있어요.</span>` : ""}</dd>${safeUrl(c.src) ? `<dt>출처</dt><dd><a href="${esc(c.src)}" target="_blank" rel="noopener">정보를 확인한 곳</a></dd>` : ""}</dl>${o.length ? `<h3>다음 오픈</h3>${o.slice(0, 3).map(openRow).join("")}` : ""}${spot(c) ? `<button class="go alt wide" data-choose="${esc(c.id)}">지도에서 위치 보기</button>` : ""}<button class="go alt wide" data-copy="${esc(c.id)}">파트너에게 보낼 글 복사</button><button class="go alt wide" data-book="${esc(c.id)}">예약했어요, 적어 두기</button>${c.custom ? `<button class="txt" data-del="${esc(c.id)}">이 코트 삭제</button>` : globalThis.REVIEWS ? `<section id="rv" data-c="${esc(c.id)}"></section>` : ""}`);
+const rentLong = { once: "하루 단위로 예약 가능", regular: "매주 같은 시간을 빌리는 정기대관. 1회 대관은 문의", hourly: "시간제 연습 이용 가능 확인", lesson: "홈페이지에 레슨만 안내됨", ask: "공개된 대관 안내를 찾지 못함. 가기 전에 전화로 확인", new: "코트를 빌려 주는지 아직 확인하지 못함. 가기 전에 물어보세요", pub: "예약 방법과 다른 지역 주민의 이용 여부를 아직 확인하지 못함. 가기 전에 운영 기관에 물어보세요", site: "예약 페이지의 안내를 따라 주세요" };
+// 같이 치기(play.html)로 가는 링크. 공개 사이트에서 문을 연 날부터 보여 준다
+const playOn = () => { const m = k => document.querySelector(`meta[name="baro:${k}"]`)?.content; return !!m("play") && today() >= (m("play-from") || ""); };
+// ── 코트 화면 ──
+// 앞으로 2주를 날짜 × 시각 표 하나로 보여 주고, 위에는 고른 자리 하나를 크게 보여 준다. 처음에는 날씨와 내 시간에 맞는 자리를 앱이 고른다
+let seat = null;
+const goDay = d => { if (sel === d) return; sel = d; month = d.slice(0, 7); if (!soonView) draw(); };
+const isNew = x => (feed || []).some(y => y.c === x.c && y.d === x.d && (y.t || "") === (x.t || "") && Date.now() - new Date(y.at) < 864e5);
+// 내 시간: 이 코트 알림으로 정한 때, 내 조건, 친 기록 순서로 쓴다
+function myTime(c) {
+  const r = prefs.alerts[c.id], q = prefs.cond;
+  if (r && (r.days?.length || r.times?.length)) return { why: "알림으로 정한 시간이에요", hit: o => ruleMatch(o.xs[0].x, r) };
+  if (q.on && (q.days.length || q.times.length)) return { why: "내 조건에 맞는 시간이에요", hit: o => condOnDate(o.xs[0].x, o.d, { days: q.days, times: q.times }) };
+  const h = SEATS.habit(plays()); return { why: "자주 치는 시간이에요", hit: o => !!o.t && h.includes(SEATS.spotOf(o.d, o.t)) };
+}
+function seatsOf(c) {
+  const t = SEATS.table(nextDays(14).flatMap(d => courtItems(c.id, d).filter(i => i.x.d).map(i => ({ ...i, d }))));
+  for (const o of t.cells.values()) { const i = o.xs[0]; o.out = ioOf(c, i.x.n || "") === "out"; o.wx = wxOf(c, i.x, o.d, i.v); o.rate = o.wx || (o.out && !o.t && sky() && SKY.day(wx, spot(c), o.d, dayFrom(o.d))) || null; o.fresh = o.xs.some(i => isNew(i.x)); o.free = vacant(i); }
+  return t;
+}
+const grid = (c, t) => {
+  const ds = nextDays(14), p = spot(c), wxDay = d => c.indoor === true || !sky() || !p ? null : SKY.day(wx, p, d, dayFrom(d)), all = [...t.cells.values()], known = all.some(o => o.wx), many = all.some(o => o.xs.length > 1);
+  return `<div class="gridbox" tabindex="-1"><div class="grid" role="group" aria-label="2주 빈자리 표"><i class="gh"></i>${ds.map(d => { const w = wxDay(d); return `<span class="gd${isOff(d) ? " off" : ""}"><small>${d === today() ? "오늘" : WD[parseDay(d).getDay()]}</small><b>${+d.slice(8)}</b>${w ? icon(w.sign) : ""}</span>`; }).join("")}${t.rows.map(r => `<span class="gh">${r ? +r.slice(0, 2) + (r.endsWith("00") ? "시" : r.slice(2)) : "날짜"}</span>${ds.map(d => {
+    const o = t.cells.get(d + "|" + r); if (!o) return `<i class="no"></i>`;
+    const n = o.xs.length, w = o.wx, lv = !o.free ? "maybe" : w?.lv === "good" ? "good" : w?.lv === "bad" ? "bad" : "";
+    return `<button data-seat="${esc(o.k)}" class="${lv}${o.fresh ? " new" : ""}" aria-label="${esc([dayText(d), o.xs[0].v?.label || "시간 미확인", n > 1 ? n + "면" : "", w ? `${w.t}도 ${w.why}` : "", o.fresh ? "새로 난 자리" : ""].filter(Boolean).join(", "))}">${!o.free ? "확인" : many ? n + "면" : w ? w.t + "°" : "있음"}</button>`; }).join("")}`).join("")}</div></div>
+  <p class="key">${known ? `<span><i class="good"></i>치기 좋아요</span><span><i></i>${all.some(o => o.out && !o.wx) ? "보통, 예보 전" : "보통"}</span><span><i class="bad"></i>날씨 나쁨</span>` : ""}${all.some(o => o.fresh) ? `<span><i class="dot"></i>하루 안에 새로 난 자리</span>` : ""}</p>`;
+};
+// 고른 자리 하나: 언제, 왜, 얼마, 어디로
+function seatBox(c, t) {
+  const o = seat.k && t.cells.get(seat.k); if (!o) return "";
+  const i = o.xs[0], w = o.wx, dusk = o.out && o.t && spot(c) ? SKY.sunset(o.d, spot(c)) : "", me = myTime(c), end = o.e || o.t, ps = o.xs.map(i => i.x.p).filter(Boolean), won = n => n.toLocaleString("ko") + "원";
+  const why = [me.hit(o) && me.why, w && `${w.t}°, 비 ${w.r}%, 바람 ${w.w}m/s${w.lv === "good" ? ". 치기 좋아요" : w.why ? `. ${{ "추위": "춥지만 칠 만해요", "더위": "덥지만 칠 만해요", "바람": "바람이 조금 있어요", "비 조금": "비가 올 수도 있어요", "젖은 코트": "코트가 젖었을 수 있어요", "비": "비 예보가 있어요", "눈": "눈 예보가 있어요", "강풍": "바람이 세요", "한파": "많이 추워요", "폭염": "많이 더워요" }[w.why]}` : ""}`,
+    !w && o.out && o.t && "아직 날씨 예보가 없는 날이에요", o.out === false && ioOf(c, i.x.n || "") === "in" && "실내라 날씨와 상관없어요", o.out && !(w && (w.lv === "bad" || w.c >= 3)) && FACTS.glare(c, o.d, spot(c), o.t, o.e) && `${FACTS.glare(c, o.d, spot(c), o.t, o.e)}을 보면 눈부실 수 있어요. 선글라스를 챙기세요`, dusk && end > dusk && (o.t >= dusk ? "해가 진 뒤라 조명이 필요해요" : `${dusk}에 해가 져요`),
+    ps.length && `${won(Math.min(...ps))}${ps.some(p => p !== ps[0]) ? "부터" : ""}, 넷이면 한 사람 ${won(Math.ceil(Math.min(...ps) / 4))}`, o.fresh && "하루 안에 새로 난 자리예요", !o.free && "남은 자리와 시간은 예약 페이지에서 확인해 주세요"].filter(Boolean);
+  // 여러 면이 비었으면 면마다 예약 버튼을 둔다
+  const book = o.xs.length > 1 ? o.xs.map(i => [courtNo(i.x.n || ""), i]).sort((a, b) => a[0].localeCompare(b[0], "ko", { numeric: true })) : [["", i]];
+  const ask = playOn() && o.free && o.t && /^[a-z0-9-]{1,40}$/.test(c.id) ? `<a class="go ask" href="play.html?s=${encodeURIComponent([c.id, o.d, o.t, o.e].join("|"))}">친구에게 되는지 물어보기</a>` : "";
+  return `<section class="choice"><span class="lb">${seat.own ? "고른 자리" : w?.lv === "bad" ? "날씨가 좋은 자리는 아직 없어요" : "이 코트에서 고른다면"}</span><h3>${esc(dayWord(o.d))}${o.t ? `<br>${esc(o.t + (o.e ? "~" + o.e : ""))}` : ""}</h3><ul>${why.map(x => `<li>${esc(x)}</li>`).join("")}</ul><div class="bks">${book.map(([n, i]) => go(safeUrl(i.x.u) || c.url, n ? esc(n) + " 코트 예약" : o.free ? "예약하기" : "예약 페이지").replace("<a ", "<a" + bk(i.x, o.d) + " ")).join("")}</div>${ask}</section>`;
+}
+// 가까운 다른 코트: 고른 자리와 같은 날 겹치는 시간이 먼저이고, 고른 자리가 없으면 2주 안의 첫 빈자리
+function nearBy(c, o) {
+  const p = spot(c), m = new Map(); if (!p) return "";
+  for (const d of o ? [o.d] : nextDays(14)) for (const L of Object.values(live)) for (const x of L.items || []) {
+    if (!x.free || x.s !== "open" || x.d !== d || !x.t || x.c === c.id || hidden(x, d) || (o?.t && !(x.t < (o.e || "24:00") && (x.e || x.t) > o.t))) continue;
+    const g = courts().get(x.c), q = g && spot(g); if (!g || !SEATS.reach({ d, t: x.t }, km(g), new Date())) continue;
+    const k = MAP.km(p, q || p); if (!q || k > 15) continue;
+    const was = m.get(g.id), s = d + x.t; if (!was || s < was.s) m.set(g.id, { g, k, s, d, x, n: 1, rough: p.rough > 1 || q.rough > 1 }); else if (s === was.s) was.n++;
+  }
+  const list = [...m.values()].sort((a, b) => a.k - b.k).slice(0, 3); if (!list.length) return "";
+  return `<h3>${o?.t ? "같은 시간, 가까운 다른 코트" : "가까운 곳의 빈자리"}</h3><div class="near">${list.map(({ g, k, d, x, n, rough }) => `<button data-courtday="${esc(g.id)}" data-d="${d}" data-t="${esc(x.t)}"><b>${esc(g.name)}</b><span>여기서 ${rough ? "약 " : ""}${k < 1 ? Math.max(1, Math.round(k * 10)) * 100 + "m" : k.toFixed(1) + "km"} · ${g.indoor === true ? "실내" : g.indoor === false ? "실외" : "실내외 미확인"}</span><em>${esc(o?.t ? "" : dayWord(d).replace(/^(오늘|내일) /, "") + " ")}${esc(x.t)}${n > 1 ? ` · ${n}면` : ""}</em></button>`).join("")}</div>`;
+}
+function dayWx(c, o) {
+  const p = spot(c), x = p && c.indoor !== true && sky() && SKY.day(wx, p, sel, dayFrom(sel)); if (!x) return "";
+  return `<h3>${esc(dayWord(sel))} 이 코트 날씨</h3><div class="cwx ${x.lv}"><b>${x.score}<small>점</small></b><p>${esc(SKY.title(x, nearWord(sel)))}<br><span>${x.lo}° ~ ${x.hi}° · 비 ${x.r}% · 일몰 ${SKY.sunset(sel, p)}</span></p>${hourBars(sel, o?.t ? { a: +o.t.slice(0, 2), b: +(o.e || o.t).slice(0, 2) || 24 } : x, p)}</div>`;
+}
+// 자리를 바꿔 누를 때는 표를 그대로 두고 달라지는 곳만 다시 그린다
+function drawSeat(c, t = seatsOf(c)) {
+  const o = seat.k && t.cells.get(seat.k); $("#seatbox").innerHTML = seatBox(c, t); $("#nearby").innerHTML = nearBy(c, o); $("#daywx").innerHTML = dayWx(c, o); about(c);
+  document.querySelectorAll("[data-seat]").forEach(b => b.setAttribute("aria-pressed", b.dataset.seat === seat.k));
+}
+// 코트 환경(facts.js). 회원의 답이 도착하면 reviews.js가 다시 부른다
+const about = c => { const el = $("#about"); if (el) el.innerHTML = FACTS.html(c, { d: sel, p: spot(c), add: c.custom ? "" : globalThis.REVIEWS?.add?.() || "" }); };
+const mapLinks = c => [["네이버 지도", naver(c)], ["카카오맵", "https://map.kakao.com/link/search/" + encodeURIComponent((c.kr && !c.name.startsWith(c.area) ? c.area + " " : "") + c.name)]].map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`).join(" · ");
+function courtSheet(c, d = "", at = "") {
+  const t = seatsOf(c), cells = [...t.cells.values()], free = cells.filter(o => o.free), pool = free.length ? free : cells, me = myTime(c), opt = { hit: me.hit, km: km(c) };
+  const pickd = (at && t.cells.get(d + "|" + at)) || SEATS.best(d ? pool.filter(o => o.d === d) : pool, opt); seat = { c: c.id, k: pickd?.k || "", own: !!at && pickd?.t === at };
+  // 고른 날에 자리가 없으면 날짜를 마음대로 옮기지 않는다. 날짜 없이 접수만 알려진 곳은 접수 중인 첫날부터
+  goDay(pickd?.d || d || nextDays(14).find(x => courtItems(c.id, x).length) || today());
+  // 날짜 없이 접수만 알려진 곳(서울시)은 예전처럼 시간대별로 보여 준다
+  const wide = courtItems(c.id, sel).filter(i => !i.x.d), o = openings(false).filter(o => o.c.id === c.id), rough = spot(c)?.rough, L = cover(c, today()), n = free.reduce((a, o) => a + o.xs.length, 0), fees = [...new Set(free.flatMap(o => o.xs.map(i => i.x.p)).filter(Boolean))].sort((a, b) => a - b), mine = plays().filter(b => b.name === c.name), r = prefs.alerts[c.id];
+  const page = c.parts?.some(p => p.url) ? `<div class="acts">${c.parts.map(p => go(p.url, esc(p.t) + " 예약", pickd ? "alt" : "")).join("")}</div>` : go(c.url, linkText(c) + " 열기", (pickd ? "alt " : "") + "wide");
+  const state = L ? `<b>2주 안에 빈자리 ${n}개</b> · ${ago(L.at)} 확인${n && !pickd ? `<br>${esc(dayWord(sel))}에는 칠 수 있는 자리가 없어요. 다른 날을 눌러 보세요.` : ""}` : cells.length ? "빈 날짜까지만 알 수 있어요" : c.auto && readNow(c) && !wide.length ? "2주 안에 열린 접수가 없어요" : wide.length ? "" : "이 코트는 앱이 빈자리를 읽지 못해요";
+  open(c.name, `<div class="top1">${thumb(c)}<p>${kmPill(c)} ${facts(c)}${mine.length ? `<br><span class="mine"><i class="ball"></i>여기서 ${mine.length}번 쳤어요. 마지막은 ${esc(dayWord(mine[0].d))}</span>` : ""}</p></div>${posted(c) ? "" : `<p class="sub">${real(c) ? "사진: " + credit(real(c)) : "예시 그림이에요. 실제 코트 사진이 아니에요."}</p>`}
+  <div class="quick">${canAlert(c) ? `<button data-alert="${esc(c.id)}"${r ? ' class="on"' : ""}>${r ? "알림 " + esc(ruleText(r)) : "빈자리 나면 알림"}</button>` : ""}<a href="${esc(naver(c))}" target="_blank" rel="noopener">길찾기</a><button data-copy="${esc(c.id)}">공유할 글 복사</button></div>
+  <div id="seatbox"></div>${state ? `<p class="state">${state}</p>` : ""}${cells.length ? grid(c, t) : ""}${wide.length ? `<h3>${dayText(sel)} 접수 중</h3><p class="sub">빈자리는 예약 페이지에서 확인해 주세요.</p>${axis}${bar(wide)}${slots(wide)}` : ""}${page}<section id="about"></section>
+  <div class="cols"><div><div id="nearby"></div><div id="daywx"></div>${o.length ? `<h3>다음 오픈</h3>${o.slice(0, 3).map(openRow).join("")}` : ""}</div><div>
+  <h3>정보</h3>${partRows(c)}<dl>${[["실내외", c.indoor === "both" ? "실내와 실외가 모두 있음" : c.indoor === true ? "실내" : c.indoor === false ? "실외" : "확인하지 못함. 가기 전에 물어보세요"], ["대관", rentLong[c.rent]], ["가격", partRows(c) ? "" : c.priceText || (fees.length ? `지금 빈자리는 한 번에 ${[...new Set([fees[0], fees.at(-1)])].map(n => n.toLocaleString("ko")).join("~")}원` : "") || (c.kr ? "확인하지 못함" : c.kind === "lesson" ? "전화로 확인" : "예약 페이지에서 확인")], ["코트", c.courts], ["메모", c.note]].filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}${c.phone ? `<dt>전화</dt><dd><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></dd>` : ""}<dt>지도</dt><dd>${mapLinks(c)}${rough === 3 ? `<br><span class="sub">정확한 위치를 아직 몰라서 거리를 시·군·구 중심으로 쟀어요. 앱 지도에는 핀이 없어요.</span>` : rough ? `<br><span class="sub">앱 지도의 핀은 ${rough === 2 ? "동네 중심" : "근처"}이라 실제 위치와 다를 수 있어요.</span>` : ""}</dd>${safeUrl(c.src) ? `<dt>출처</dt><dd><a href="${esc(c.src)}" target="_blank" rel="noopener">정보를 확인한 곳</a></dd>` : ""}</dl></div></div>
+  ${spot(c) && rough !== 3 ? `<button class="go alt wide" data-choose="${esc(c.id)}">지도에서 위치 보기</button>` : ""}<button class="go alt wide" data-book="${esc(c.id)}">예약했어요, 적어 두기</button>${c.custom ? `<button class="txt" data-del="${esc(c.id)}">이 코트 삭제</button>` : globalThis.REVIEWS ? `<section id="rv" data-c="${esc(c.id)}"></section>` : ""}`, star(c));
+  drawSeat(c, t);
+  const box = $(".gridbox"), on = box?.querySelector("[aria-pressed=true]"); if (on) box.scrollLeft = Math.max(0, on.offsetLeft - box.clientWidth / 2);
   globalThis.REVIEWS?.show(c.id);
 }
+const byDist = () => { const d = k => Math.min(...REGIONS[k][1].split(",").map(kmArea)); return Object.keys(REGIONS).sort((a, b) => d(a) - d(b)); };
+const areaPick = (ks, on) => `<p class="sub">${ks.length ? "고르지 않으면 그 지역 전체를 보여 드려요." : "가까운 곳부터 나와요. 먼 곳은 위에서 지역을 먼저 골라 주세요."}</p>${pick("areas", areaNear(ks, on), on)}`;
 function filterSheet() {
-  open("필터", `<h3>구와 시</h3>${pick("areas", areaList(), f.areas)}<h3>정렬</h3>${pick("sort", [...SORTS, ["name", "이름 순"]], [f.sort])}<p class="sub">가격은 단위가 달라 대략만 비교하세요.</p><label class="ck"><input type="checkbox" id="f-priced"${f.priced ? " checked" : ""}> 가격이 확인된 곳만</label><label class="ck"><input type="checkbox" id="f-res"${f.residents ? " checked" : ""}> 특정 동 주민 전용 코트도 보기</label><button class="go wide" data-applyf>적용</button><button class="go alt wide" data-reset>모두 지우기</button>`);
+  const ks = byDist().filter(k => f.regions.includes(k) || inRegion(k).length);
+  open("필터", `<h3>지역</h3><p class="sub">여러 곳을 함께 고를 수 있어요.</p>${pick("regions", byDist().map(k => [k, REGIONS[k][0]]), ks)}<h3>구와 시</h3><div id="areabox">${areaPick(ks, f.areas)}</div><h3>정렬</h3>${pick("sort", [...SORTS, ["name", "이름 순"]], [f.sort])}<p class="sub">가격은 단위가 달라 대략만 비교하세요.</p><label class="ck"><input type="checkbox" id="f-priced"${f.priced ? " checked" : ""}> 가격이 확인된 곳만</label><label class="ck"><input type="checkbox" id="f-res"${f.residents ? " checked" : ""}> 특정 동 주민 전용 코트도 보기</label><button class="go wide" data-applyf>적용</button><button class="go alt wide" data-reset>모두 지우기</button>`);
 }
 function condSheet() {
   const c = prefs.cond;
@@ -540,7 +698,7 @@ const wantSheet = () => open("코트 알려 주기", `<form id="wantform"><label
 const addSheet = () => open("코트 추가", `<form id="addform"><label>이름<input id="a-name" required maxlength="60"></label><label>지역<input id="a-area" required maxlength="20" placeholder="예: 안양"></label><label>예약 주소<input id="a-url" type="url" required placeholder="https://"></label><label>가격<input id="a-price" maxlength="80" placeholder="예: 시간당 30,000원"></label><label class="ck"><input id="a-in" type="checkbox"> 실내 코트</label><button class="go">추가</button></form>`);
 let tt; function toast(s) { $("#toast").textContent = s; clearTimeout(tt); tt = setTimeout(() => $("#toast").textContent = "", 2600); }
 async function copy(s) { try { await navigator.clipboard.writeText(s); toast("복사했어요. 카톡에 붙여 넣으세요."); } catch { open("복사할 글", `<textarea readonly rows="7" style="width:100%;font:inherit;color:inherit;background:var(--soft);border:0;border-radius:12px;padding:12px">${esc(s)}</textarea>`); } }
-const reset = () => { Object.assign(f, clean, { areas: [] }); $("#q").value = ""; };
+const reset = () => { Object.assign(f, clean, { regions: [], areas: [] }); $("#q").value = ""; };
 
 // ── 예약하고 돌아왔을 때 ──
 let went = null;
@@ -553,7 +711,8 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (e.target === sheet) return sheet.close(); if (!b) return;
   const d = b.dataset, has = k => k in d;
   if (has("close")) sheet.close();
-  else if (b.closest("[data-pick]")) { const g = b.closest("[data-pick]"), on = b.getAttribute("aria-pressed") === "true"; if (g.dataset.pick === "sort") g.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", !on || g.dataset.pick === "sort"); }
+  else if (b.closest("[data-pick]")) { const g = b.closest("[data-pick]"), on = b.getAttribute("aria-pressed") === "true"; if (g.dataset.pick === "sort") g.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", !on || g.dataset.pick === "sort");
+    if (g.dataset.pick === "regions") $("#areabox").innerHTML = areaPick(picked("regions"), picked("areas").filter(a => !(on && regionOf(a) === d.v))); }
   else if (b.id === "sky") skySheet();
   else if (has("skyday")) { sheet.close(); soonView = false; sel = d.skyday; month = sel.slice(0, 7); limit = 30; draw(); }
   else if (has("alerts")) alertsSheet();
@@ -568,7 +727,7 @@ document.addEventListener("click", e => {
     remember({ quick: "mine" }); draw(); if (globalThis.ALERTS?.saved()) return; if (DATA) subsSheet(id); else { sheet.close(); toast("저장했어요. 1시간마다 확인해 대화방으로 알려 드려요."); }
   }
   else if (has("delalert")) { const { [d.delalert]: r, ...rest } = prefs.alerts, off = [...(r.on || []), ...(r.off || [])]; prefs.alerts = rest; save(); draw(); if (off.length) open("알림을 지웠어요", dropList(off) + `<button class="go wide" data-close>확인</button>`); else { sheet.close(); toast("알림을 지웠어요."); } }
-  else if (has("played")) { const x = prefs.bookings.find(x => x.id === d.played); if (x) x.done = true; save(); draw(); const st = streak(plays().map(b => b.d)); toast(st.n > 1 ? `${st.n}주 연속이에요!` : "기록했어요."); }
+  else if (has("played")) { const x = prefs.bookings.find(x => x.id === d.played); if (x) x.done = true; save(); draw(); const st = streak(plays().map(b => b.d)); toast(st.n > 1 ? `${st.n}주 연속이에요!` : "기록했어요."); const c = x && [...courts().values()].find(c => c.name === x.name); if (c && !c.custom) globalThis.REVIEWS?.ask?.(c.id); }
   else if (has("missed")) { const x = prefs.bookings.find(x => x.id === d.missed); if (x) x.done = false; save(); draw(); }
   else if (has("log")) bookSheet("", true);
   else if (has("plays")) playsSheet();
@@ -586,8 +745,14 @@ document.addEventListener("click", e => {
   else if (has("pickok")) { const p = middle(); pickMode(false); setLoc({ ...p, name: MAP.nameOf(p) }); }
   else if (has("pickno")) pickMode(false);
   else if (has("choose")) { sheet.close(); choose(d.choose); }
-  else if (has("region")) { f.region = d.region; f.areas = []; remember(); limit = 30; draw(); if (map && tab() === "find" && wideScreen.matches && f.region) { const as = REGIONS[f.region][1].split(" ").map(a => AREAS[a]).filter(Boolean); map.fitBounds(as, { padding: [60, 60], maxZoom: 12 }); } }
+  else if (has("region")) {
+    // 누를 때마다 더하고 빼고, "전체"는 모두 지운다
+    const k = d.region, on = f.regions.includes(k) || inRegion(k).length;
+    f.areas = k ? f.areas.filter(a => regionOf(a) !== k) : []; f.regions = !k ? [] : on ? f.regions.filter(x => x !== k) : [...f.regions, k];
+    remember(); limit = 30; draw(); fitZone();
+  }
   else if (has("set")) { const [k, v] = d.set.split(":"); f[k] = f[k] === v ? "" : v; remember(); limit = 30; draw(); }
+  else if (has("inout")) { f.io = d.inout; if (b.closest("#warm")) f.kind = ""; remember(); limit = 30; draw(); }
   else if (has("sort")) { f.sort = d.sort; remember(); draw(); }
   else if (has("news")) newsSheet();
   else if (has("credits")) creditSheet();
@@ -598,7 +763,7 @@ document.addEventListener("click", e => {
   else if (b.id === "clear") { $("#q").value = ""; draw(); $("#q").focus(); }
   else if (has("f")) { if (d.f === "mine" && !prefs.cond.on) return condSheet(); if (d.f === "openOnly" && tab() === "map-view") mapOpen = !mapOpen; else f[d.f] = !f[d.f]; limit = 30; draw(); }
   else if (has("filter")) filterSheet();
-  else if (has("applyf")) { f.areas = picked("areas"); if (f.areas.length) f.region = ""; f.sort = picked("sort")[0] || "near"; f.priced = $("#f-priced").checked; f.residents = $("#f-res").checked; remember(); limit = 30; sheet.close(); draw(); }
+  else if (has("applyf")) { f.areas = picked("areas"); f.regions = picked("regions").filter(k => !inRegion(k).length); f.sort = picked("sort")[0] || "near"; f.priced = $("#f-priced").checked; f.residents = $("#f-res").checked; remember(); limit = 30; sheet.close(); draw(); fitZone(); }
   else if (has("reset")) { reset(); remember(); if (sheet.open) sheet.close(); draw(); }
   else if (has("cond")) condSheet();
   else if (has("savecond")) { prefs.cond = { on: true, days: picked("days").map(Number), times: picked("times"), areas: picked("careas"), indoor: $("#c-in").checked }; save(); sheet.close(); f.mine = true; soonView = true; calOpen = false; location.hash = "find"; draw(); toast("조건을 저장했어요."); }
@@ -615,19 +780,19 @@ document.addEventListener("click", e => {
   else if (has("more")) { limit += 30; draw(); }
   else if (has("court")) {
     const c = courts().get(d.court); if (!c) return;
-    // 날짜를 고르지 않았으면 빈자리가 있는 첫날부터 보여 준다
-    if (soonView) { sel = nextDays(14).find(x => courtItems(c.id, x).some(vacant)) || today(); month = sel.slice(0, 7); }
-    courtSheet(c); const box = $(".pills"), el = box?.querySelector("[aria-pressed=true]"); if (el) box.scrollLeft = Math.max(0, el.offsetLeft - 60);
+    // 날짜를 골랐으면 그날에서, 아니면 2주 전체에서 칠 만한 자리를 먼저 보여 준다
+    courtSheet(c, soonView ? "" : sel);
   }
   else if (has("slot")) { const xs = courtItems(d.slot, sel).filter(i => (!d.io || ioOf(i.c, i.x.n || "") === d.io) && (i.v ? i.v.label : "시간 확인") === d.k); if (xs.length) open(xs[0].c.name, `<p class="sub">${dayText(sel)} ${esc(d.k)}</p>` + xs.sort((a, b) => (a.x.n || "").localeCompare(b.x.n || "", "ko", { numeric: true })).map(i => `<div class="line"><div><h3>${esc(courtNo(i.x.n || "") ? courtNo(i.x.n) + " 코트" : i.x.n)}</h3><p>${esc([i.x.n, i.x.priceText].filter(Boolean).join(" · "))}</p></div>${go(i.x.u).replace("<a ", "<a" + bk(i.x, sel) + " ")}</div>`).join("")); }
-  else if (has("copy")) { const c = courts().get(d.copy), v = [...new Set(courtItems(c.id, sel).filter(i => i.v).map(i => i.v.label))]; copy(`테니스 어때요?\n${dayText(sel)}${v.length ? " " + v.join(", ") : ""}\n${c.name}${c.priceText ? "\n" + c.priceText : ""}\n예약: ${c.url}`); }
+  else if (has("copy")) { const c = courts().get(d.copy), one = seat?.c === c.id && seat.k?.split("|")[1], v = [...new Set(courtItems(c.id, sel).filter(i => i.v && (!one || i.x.t === one)).map(i => i.v.label))]; copy(`테니스 어때요?\n${dayText(sel)}${v.length ? " " + v.join(", ") : ""}\n${c.name}${c.priceText ? "\n" + c.priceText : ""}\n예약: ${c.url}`); }
   else if (has("share")) { const x = prefs.bookings.find(x => x.id === d.share); if (x) copy(`테니스 예약했어요!\n${dayText(x.d)} ${x.t}${x.e ? "~" + x.e : ""}\n${x.name}${x.memo ? "\n" + x.memo : ""}`); }
   else if (has("book")) bookSheet(d.book);
   else if (has("unbook")) { prefs.bookings = prefs.bookings.filter(x => x.id !== d.unbook); save(); draw(); if (sheet.open) playsSheet(); }
   else if (has("add")) addSheet();
   else if (has("want")) wantSheet();
   else if (has("setloc")) locSheet();
-  else if (has("courtday")) { const c = courts().get(d.courtday); sel = d.d; month = sel.slice(0, 7); if (!soonView) draw(); if (c) { const left = $(".pills")?.scrollLeft; courtSheet(c); const box = $(".pills"), el = box?.querySelector("[aria-pressed=true]"); if (box) box.scrollLeft = left ?? Math.max(0, el.offsetLeft - 60); } }
+  else if (has("courtday")) { const c = courts().get(d.courtday); if (c) courtSheet(c, d.d, d.t); }
+  else if (has("seat")) { const c = courts().get(seat?.c); if (c) { seat = { ...seat, k: d.seat, own: true }; goDay(d.seat.slice(0, 10)); drawSeat(c); const el = $("#seatbox"); if (el.getBoundingClientRect().top < sheet.getBoundingClientRect().top + 60) el.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); } }
   else if (has("del")) { prefs.custom = prefs.custom.filter(c => c.id !== d.del); prefs.fav = prefs.fav.filter(x => x !== d.del); save(); sheet.close(); draw(); }
 });
 document.addEventListener("submit", e => {
@@ -650,7 +815,7 @@ addEventListener("claude:export", e => { if (tab() === "find") e.detail.setRows(
 // 앱 이름은 index.html의 <title> 한 곳에서만 정한다
 // alerts.js처럼 따로 나눈 파일이 쓰는 것
 let reload = () => {};
-globalThis.APP = { court: id => courtSheet(courts().get(id)), courts, rules, ruleText, dayText, ago, esc, safeUrl, open, toast, draw, live: () => live, feed: () => feed || [], close: () => sheet.close(), reload: () => reload(), ntfy: () => rules().length ? open("ntfy로 받기", `<p class="sub">ntfy는 무료 알림 앱이에요. 코트마다 연결해 주세요.</p>` + rules().map(([id]) => `<div class="line"><div><h3>${esc(courts().get(id).name)}</h3></div><button class="go alt" data-subs="${esc(id)}">연결하기</button></div>`).join("")) : alertsSheet() };
+globalThis.APP = { court: id => courtSheet(courts().get(id)), about: id => { if (seat?.c === id) about(courts().get(id)); }, courts, rules, ruleText, dayText, ago, esc, safeUrl, open, toast, draw, live: () => live, feed: () => feed || [], close: () => sheet.close(), reload: () => reload(), ntfy: () => rules().length ? open("ntfy로 받기", `<p class="sub">ntfy는 무료 알림 앱이에요. 코트마다 연결해 주세요.</p>` + rules().map(([id]) => `<div class="line"><div><h3>${esc(courts().get(id).name)}</h3></div><button class="go alt" data-subs="${esc(id)}">연결하기</button></div>`).join("")) : alertsSheet() };
 $("h1.sr").textContent = $("#name").textContent = document.title;
 draw();
 MAP.start($("#map"), prefs.loc).then(m => {
@@ -681,7 +846,7 @@ async function sendRequest(o) {
     db.doc("feed/main").onSnapshot(s => { feed = s.exists ? s.data().items || [] : []; draw(); }, () => {});
     try { const p = await db.doc("prefs/main").get(); if (p.exists) prefs = { ...blank, ...JSON.parse(JSON.stringify(p.data())) }; if (p.exists) recall(); loaded = !p.metadata?.fromCache; draw(); if (p.exists && map) look([prefs.loc.lat, prefs.loc.lon], near()); } catch {}
   } else {
-    const load = async () => { try { const r = await fetch(DATA || "/api/live", { cache: "no-cache" }); if (r.ok) { const j = await r.json(); live = j.live; feed = j.feed; wx = j.weather || null; globalThis.ALERTS?.data(j); draw(); } } catch {} };
+    const load = async () => { try { const r = await fetch(DATA || "/api/live", { cache: "no-cache" }); if (r.ok) { const j = await r.json(); live = j.live; feed = j.feed; wx = j.weather || null; rated = j.stars?.m || {}; globalThis.ALERTS?.data(j); draw(); } } catch {} };
     reload = load; load(); setInterval(load, 6e4);
   }
 })();

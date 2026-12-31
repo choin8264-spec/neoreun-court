@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import "../public/courts.js";
+import "../public/geo.js";
+import "../public/courts-kr.js";
 import "../public/photos.js";
 
 test("코트 사진은 모두 이용이 허락된 것이고 출처와 조건이 적혀 있다", async () => {

@@ -63,6 +63,9 @@ async function seoul() {
 
 // ── 광명시립 테니스장: 날짜별 예약가능 표시 ──
 export function parseGmuc(html) {
+  html = html.replace(/<!--[\s\S]*?-->/g, "");
+  // 접수 기간이 아니면 달력 대신 안내만 나온다. 고장이 아니라 빈 날짜가 없는 것으로 본다
+  if (!/예약가능|예약불가/.test(html) && html.includes("예약기간이 아닙니다")) return [];
   if (!/예약가능|예약불가/.test(html)) throw new Error("광명 예약 달력의 모양이 바뀌었습니다");
   return [...html.matchAll(/doReserv\('(\d{4})(\d\d)(\d\d)'\)[^>]*>\s*<span>\s*\d+\s*<\/span>\s*<br\s*\/?>\s*예약가능/g)].map(m => ({ c: "gm-city", n: "광명시립 테니스장", s: "open", d: `${m[1]}-${m[2]}-${m[3]}`, t: "", u: GMUC }));
 }
