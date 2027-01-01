@@ -41,7 +41,8 @@ test("충분히 모이기 전에는 모으는 중, 기준을 넘을 때만 자�
   const day = i => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10), make = (n, hit, min = 300) => ({ g: { days: Object.fromEntries(Array.from({ length: n }, (_, i) => [day(i), [min, min, min]])), hits: { a: Object.fromEntries(Array.from({ length: hit }, (_, i) => [day(i), bit(1, 2)])) }, gone: {} } });
   const live = S(base, []), end = T("2027-02-20T12:00"), o = r => odds(r, live, end);
   assert.deepEqual(o(make(27, 27)), { a: { wait: 27 }, b: { wait: 27 } }); assert.deepEqual(o(make(28, 10)), { a: { lead: 1, band: "eve", hit: 10, of: 28 }, b: { of: 28 } });
-  assert.deepEqual(o(make(28, 9)).a, { of: 28 }); assert.deepEqual(o(make(40, 13)).a, { of: 40 }, "3분의 1이 안 됨"); assert.deepEqual(o(make(40, 40, 200)).a, { wait: 0 }, "덜 지켜본 날은 치지 않음");
+  assert.deepEqual(o(make(28, 9)).a, { of: 28 }); assert.deepEqual(o(make(40, 13)).a, { of: 40 }, "3분의 1이 안 됨"); assert.deepEqual(o(make(40, 40, 110)).a, { wait: 0 }, "덜 지켜본 날은 치지 않음");
+  assert.equal(o(make(28, 10, 190)).a.hit, 10, "절반쯤만 읽히는 부천도 모인다");
   assert.deepEqual(odds(make(28, 28), live, T(day(27) + "T23:00")).a, { wait: 27 }, "오늘은 아직 끝나지 않음");
 });
 test("이전 기록을 받지 못하면 덮어쓰지 않고, 모두 꺼져 있으면 만들지 않는다", async () => {
